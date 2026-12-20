@@ -1,37 +1,99 @@
-<<<<<<< HEAD
-# React + TypeScript + Vite
+# Sanjeevani
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+**Multilingual health-support interface** — an early-stage project exploring accessible, conversational healthcare support.
 
-Currently, two official plugins are available:
+Sanjeevani is being developed around a simple idea: make it easier for people to communicate care-related questions through a conversational interface. The current repository contains the React frontend foundation; the chat API is designed to connect to a backend at `/api/chat`.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+> **Project status:** Frontend foundation / prototype. This repository does not currently include the chat backend or a deployed service.
 
-## React Compiler
+## Current frontend
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **Chat interface** built with React and TypeScript.
+- **Message flow** with a dedicated chat hook and reusable message components.
+- **Voice input** using the browser Speech Recognition API where supported.
+- **File attachments** with local preview handling.
+- **Backend integration point** through a POST request to `/api/chat`.
+- **Responsive UI** styled with Tailwind CSS.
 
-## Expanding the Oxlint configuration
+## Technology
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+| Layer | Technology |
+|---|---|
+| UI | React 19, TypeScript |
+| Build tooling | Vite |
+| Styling | Tailwind CSS |
+| Linting | Oxlint |
+| Chat API client | Fetch API |
+
+## Run the frontend locally
+
+**Prerequisites:** Node.js and npm.
+
+```bash
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite.
+
+To create a production build:
+
+```bash
+npm run build
+npm run preview
+```
+
+## Backend contract
+
+The frontend sends chat messages to:
+
+```http
+POST /api/chat
+Content-Type: application/json
+```
+
+Request body:
 
 ```json
 {
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+  "messages": []
 }
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
-=======
-# Sanjeevani
+The expected response includes a `reply` string:
 
->>>>>>> 447eb6ea883831c853929f9649c7c9376b5bbd0e
+```json
+{
+  "reply": "Response text"
+}
+```
+
+The backend must be configured to serve or proxy this route for chat responses to work. The frontend currently reports an error if the endpoint is unavailable.
+
+## Repository structure
+
+```text
+src/
+├── api/          # Chat API client
+├── components/   # Clinical shell, message list and input bar
+├── hooks/        # Chat state and message handling
+├── types/        # Shared TypeScript types
+├── styles/       # UI styling
+├── App.tsx
+└── main.tsx
+```
+
+## Safety note
+
+Sanjeevani is a prototype and is **not a medical device or substitute for professional medical advice, diagnosis, or treatment**. Do not use it for emergencies or clinical decision-making.
+
+## Roadmap
+
+- Connect and document the backend service.
+- Define and test the supported language workflow.
+- Add clear privacy and data-handling documentation before collecting real user information.
+- Add automated tests and a reproducible end-to-end setup.
+
+---
+
+Built as an exploration of AI-enabled, accessible healthcare interfaces.
