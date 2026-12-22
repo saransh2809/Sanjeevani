@@ -1,9 +1,4 @@
-import { useState, useEffect } from 'react'
-
-import './App.css'
-import './kiosks-theme.css'
-
-import { LanguageProvider } from './i18n/LanguageContext'
+import { useState } from 'react'
 
 import { ClinicalShell } from './components/ClinicalShell'
 import { StaffDashboard } from './components/StaffDashboard'
@@ -11,179 +6,114 @@ import { StaffOverview } from './components/StaffOverview'
 import { EMRStatus } from './components/EMRStatus'
 import { EMRQueue } from './components/EMRQueue'
 import { AccessibilityControls } from './components/AccessibilityControls'
-import { OfflineMode } from './components/OfflineMode'
-import { EMRIntegrationCentre } from './components/EMRIntegrationCentre'
-import { PatientJourney } from './components/PatientJourney'
-import { PatientQR } from './components/PatientQR'
-import { HealthcareAnalytics } from './components/HealthcareAnalytics'
-import { PatientVisitHistory } from './components/PatientVisitHistory'
-import { ReferralManagement } from './components/ReferralManagement'
+import { LanguageProvider } from './i18n/LanguageContext'
+import { useClinicalTheme } from './hooks/useClinicalTheme'
 
 type AppMode = 'kiosk' | 'staff'
 
-type StaffTab = 'overview' | 'patients' | 'integration' | 'offline'
-
 function AppContent() {
   const [mode, setMode] = useState<AppMode>('kiosk')
+  const { isDark, toggleTheme } = useClinicalTheme()
 
-  const [staffTab, setStaffTab] = useState<StaffTab>('overview')
-
-  const [darkMode, setDarkMode] = useState(() => {
-    return localStorage.getItem('kiosksconnect-theme') === 'dark'
-  })
-
-  useEffect(() => {
-    document.documentElement.setAttribute(
-      'data-theme',
-      darkMode ? 'dark' : 'light'
-    )
-
-    localStorage.setItem(
-      'kiosksconnect-theme',
-      darkMode ? 'dark' : 'light'
-    )
-  }, [darkMode])
-
-  const tabs: { id: StaffTab; label: string }[] = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'patients', label: 'Patient Management' },
-    { id: 'integration', label: 'EMR Integration' },
-    { id: 'offline', label: 'Offline Mode' },
-  ]
+  const navClass = (active: boolean) =>
+    `rounded-xl border px-4 py-3 text-sm font-bold transition ${
+      active
+        ? 'border-teal-700 bg-teal-700 text-white shadow'
+        : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:border-teal-500'
+    }`
 
   return (
-    <div className={`kc-app ${darkMode ? 'dark' : 'light'}`}>
-      <header className="kc-header">
-        <div className="kc-header-inner">
-          <div className="kc-brand">
-            <div className="kc-logo">K+</div>
+    <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-text)]">
 
-            <div>
-              <h1>KiosksConnect</h1>
-              <span>Community Healthcare Platform</span>
-            </div>
+      <header className="sticky top-0 z-50 border-b-2 border-[var(--color-border)] bg-[var(--color-panel)] shadow-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4">
+
+          <div>
+            <h1 className="text-2xl font-extrabold text-[var(--color-accent)]">
+              KiosksConnect
+            </h1>
+            <p className="text-xs text-[var(--color-muted)]">
+              Connecting Community Healthcare to Digital Health Records
+            </p>
           </div>
 
-          <div className="kc-header-actions">
+          <nav className="flex flex-wrap items-center gap-2">
+
             <button
-              className="kc-nav-button"
-              onClick={() => setMode('kiosk')}
               type="button"
+              onClick={() => setMode('kiosk')}
+              className={navClass(mode === 'kiosk')}
+            >
+              Home
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMode('kiosk')}
+              className={navClass(false)}
             >
               Patient Kiosk
             </button>
 
             <button
-              className="kc-nav-button"
-              onClick={() => setMode('staff')}
               type="button"
+              onClick={() => setMode('staff')}
+              className={navClass(mode === 'staff')}
             >
-              Staff Portal
+              Staff Dashboard
             </button>
 
             <button
-              className="kc-nav-button"
-              onClick={() => setDarkMode((previous) => !previous)}
               type="button"
-              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-pressed={isDark}
+              className="flex min-w-[145px] items-center justify-center gap-2 rounded-xl border-2 border-amber-400 bg-slate-900 px-5 py-3 text-sm font-extrabold text-white shadow-lg transition hover:scale-105 hover:bg-slate-800 focus:outline-none focus:ring-4 focus:ring-amber-300"
             >
-              {darkMode ? '☀ Light' : '☾ Dark'}
+              <span className="text-xl" aria-hidden="true">
+                {isDark ? '☀️' : '🌙'}
+              </span>
+              <span>
+                {isDark ? 'Light Mode' : 'Dark Mode'}
+              </span>
             </button>
-          </div>
+
+          </nav>
         </div>
       </header>
 
-      <main className="kc-main">
+      <div className="mx-auto max-w-7xl px-4 pt-4">
+        <AccessibilityControls />
+      </div>
+
+      <main className="mx-auto max-w-7xl px-4 py-6">
+        <EMRStatus />
+
         {mode === 'kiosk' ? (
           <ClinicalShell />
         ) : (
-          <>
-            <section className="kc-section">
-              <div className="kc-section-heading">
-                <span className="kc-eyebrow">
-                  ADMINISTRATION & MONITORING
-                </span>
-
-                <h2>Healthcare Staff Portal</h2>
-
-                <p>
-                  Manage patient services, monitor system health and
-                  oversee EMR integration workflows.
-                </p>
-              </div>
-            </section>
-
-            <nav
-              className="kc-staff-tabs"
-              aria-label="Staff dashboard sections"
-            >
-              {tabs.map((tab) => (
-                <button
-                  type="button"
-                  key={tab.id}
-                  className={`kc-staff-tab ${
-                    staffTab === tab.id ? 'active' : ''
-                  }`}
-                  onClick={() => setStaffTab(tab.id)}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </nav>
-
-            {staffTab === 'overview' && (
-              <>
-                <StaffOverview />
-                <EMRStatus />
-                <PatientJourney />
-                <HealthcareAnalytics />
-              </>
-            )}
-
-            {staffTab === 'patients' && (
-              <>
-                <StaffDashboard />
-                <PatientQR />
-                <PatientVisitHistory />
-                <ReferralManagement />
-              </>
-            )}
-
-            {staffTab === 'integration' && (
-              <>
-                <EMRIntegrationCentre />
-                <EMRQueue />
-              </>
-            )}
-
-            {staffTab === 'offline' && (
-              <OfflineMode />
-            )}
-          </>
+          <div className="space-y-6">
+            <StaffOverview />
+            <StaffDashboard />
+            <EMRQueue />
+          </div>
         )}
-
-        <AccessibilityControls />
       </main>
 
-      <footer className="kc-footer">
-        <strong>KiosksConnect</strong>
-
-        <span>
-          Connecting Community Healthcare to Digital Health Records.
-        </span>
-
-        <small>
-          Prototype demonstration · Not for clinical diagnosis
-        </small>
+      <footer className="mt-10 border-t border-[var(--color-border)] bg-[var(--color-panel)] px-4 py-6 text-center text-sm text-[var(--color-muted)]">
+        KiosksConnect — Community Healthcare Digital Connectivity
       </footer>
+
     </div>
   )
 }
 
-export default function App() {
+function App() {
   return (
     <LanguageProvider>
       <AppContent />
     </LanguageProvider>
   )
 }
+
+export default App

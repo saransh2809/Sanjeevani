@@ -3,17 +3,22 @@ from uuid import uuid4
 from pathlib import Path
 from datetime import datetime, timezone
 import re
-import sqlite3
-
+import sqlite3 
+from backend.bahmni_client import (
+    BahmniClient,
+    BahmniConnectionError,
+)
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 
+# KIOSKSCONNECT API
+
 app = FastAPI(
-    title="SANJEEVANI API",
-    description="Healthcare kiosk and patient management prototype",
-    version="3.0.0",
+    title="KiosksConnect API",
+    description="Connecting community healthcare kiosks to digital health records.",
+    version="1.0.0",
 )
 
 
@@ -31,6 +36,7 @@ app.add_middleware(
 
 # DATABASE
 
+# Keep the existing database filename to preserve registered demo records.
 DATABASE_PATH = Path(__file__).resolve().parent / "sanjeevani.db"
 
 
@@ -158,16 +164,20 @@ class VisitStatusUpdate(BaseModel):
 @app.get("/")
 def home():
     return {
-        "project": "SANJEEVANI",
+        "project": "KiosksConnect",
+        "tagline": "Connecting Community Healthcare to Digital Health Records",
         "status": "Backend running successfully",
         "database": "SQLite",
-        "version": "3.0.0",
+        "version": "1.0.0",
     }
 
 
 @app.get("/health")
 def health():
-    return {"status": "healthy"}
+    return {
+        "status": "healthy",
+        "service": "KiosksConnect API",
+    }
 
 
 # PATIENT REGISTRATION
@@ -213,7 +223,7 @@ def register_patient(patient: PatientCreate):
     )
 
 
-# PATIENT LOOKUP
+# PATIENT LOOKUP BY MOBILE
 
 @app.get("/api/patients/lookup", response_model=PatientResponse)
 def lookup_patient(mobile: str):
@@ -232,6 +242,30 @@ def lookup_patient(mobile: str):
             WHERE mobile = ?
             """,
             (mobile,),
+        ).fetchone()
+
+    if patient is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Patient not found.",
+        )
+
+    return PatientResponse(**dict(patient))
+
+
+# PATIENT LOOKUP BY QR / PATIENT ID
+
+@app.get("/api/patients/{patient_id}", response_model=PatientResponse)
+def get_patient_by_id(patient_id: str):
+
+    with get_connection() as connection:
+        patient = connection.execute(
+            """
+            SELECT *
+            FROM patients
+            WHERE patient_id = ?
+            """,
+            (patient_id,),
         ).fetchone()
 
     if patient is None:
@@ -317,7 +351,10 @@ def create_visit(visit: VisitCreate):
 
 # GET PATIENT VISIT HISTORY
 
-@app.get("/api/visits/patient/{patient_id}", response_model=List[VisitResponse])
+@app.get(
+    "/api/visits/patient/{patient_id}",
+    response_model=List[VisitResponse],
+)
 def get_patient_visits(patient_id: str):
 
     with get_connection() as connection:
@@ -407,31 +444,100 @@ def chat(request: ChatRequest):
 
     if request.language == "hi":
         reply = (
-            "संजीवनी में आपका स्वागत है! आपका संदेश सफलतापूर्वक प्राप्त हुआ है। "
-            "स्वास्थ्य सहायता सुविधा अभी विकसित की जा रही है।"
+            "KiosksConnect में आपका स्वागत है! "
+            "आपका संदेश सफलतापूर्वक प्राप्त हुआ है। "
+            "स्वास्थ्य सहायता सुविधा अभी विकास के चरण में है।"
         )
     else:
         reply = (
-            "Welcome to SANJEEVANI! Your message has reached the backend. "
+            "Welcome to KiosksConnect! Your message has reached the backend. "
             "The healthcare support integration is currently under development."
         )
 
     return ChatResponse(reply=reply)
+
+
+# DATABASE HEALTH CHECK
+
 @app.get("/api/health")
 def health_check():
+
     try:
-        connection = get_connection()
-        connection.execute("SELECT 1")
-        connection.close()
+        with get_connection() as connection:
+            connection.execute("SELECT 1")
 
         return {
             "status": "healthy",
-            "service": "SANJEEVANI API",
-            "database": "connected"
+            "service": "KiosksConnect API",
+            "database": "connected",
         }
 
     except Exception:
         raise HTTPException(
             status_code=503,
-            detail="Backend or database is unavailable"
+            detail="Backend or database is unavailable.",
         )
+    # ==========================================
+# BAHMNI EMR INTEGRATION
+# ==========================================
+
+def get_bahmni_client_or_error():
+    client = BahmniClient()
+
+    if not client.is_configured:
+        raise HTTPException(
+            status_code=503,
+            detail="Bahmni server details are not configured."
+        )
+
+    return client
+
+
+@app.get("/api/bahmni/status")
+def bahmni_status():
+    client = BahmniClient()
+
+    if not client.is_configured:
+        return {
+            "configured": False,
+            "connected": False,
+            "service": "Bahmni OpenMRS",
+            "message": "Bahmni server details are not configured."
+        }
+
+    try:
+        return {
+            "configured": True,
+            **client.check_connection()
+        }
+
+    except BahmniConnectionError as error:
+        raise HTTPException(status_code=503, detail=str(error))
+
+
+@app.get("/api/bahmni/patients/search")
+def search_bahmni_patients(q: str):
+    if not q.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Search query cannot be empty."
+        )
+
+    client = get_bahmni_client_or_error()
+
+    try:
+        return client.search_patients(q.strip())
+
+    except BahmniConnectionError as error:
+        raise HTTPException(status_code=503, detail=str(error))
+
+
+@app.get("/api/bahmni/patients/{patient_uuid}")
+def get_bahmni_patient(patient_uuid: str):
+    client = get_bahmni_client_or_error()
+
+    try:
+        return client.get_patient(patient_uuid)
+
+    except BahmniConnectionError as error:
+        raise HTTPException(status_code=503, detail=str(error))

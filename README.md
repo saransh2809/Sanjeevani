@@ -1,86 +1,148 @@
 # KiosksConnect
+### Connecting Community Healthcare Kiosks with Digital Health Records
 
-### Connecting Community Healthcare to Digital Health Records
+KiosksConnect is a healthcare technology project designed to simplify patient registration, information collection, and healthcare record management in community and rural healthcare settings.
 
-KiosksConnect is a rural healthcare kiosk and EMR integration prototype designed to bridge the gap between community healthcare services and digital health record management systems.
+The project aims to connect healthcare kiosks with **Bahmni Open-Source Electronic Medical Records (EMR)** through a structured frontend, backend, and synchronization architecture.
 
-It provides a patient-friendly kiosk interface and a staff dashboard, supported by a FastAPI backend and an integration foundation for Bahmni Open-Source EMR.
+It provides a patient-facing kiosk interface, a staff dashboard, local patient and visit management, and an EMR integration foundation.
 
 ---
 
-## Project Overview
+## Overview
 
-The project aims to make basic healthcare information management more accessible, organized and digitally connected, particularly in rural and underserved communities.
+In many community healthcare settings, patient information is collected and maintained through disconnected systems or manual processes.
 
-### Key Features
+KiosksConnect explores how digital healthcare kiosks can make this process more organized by connecting patient-facing interfaces with a centralized backend and an Electronic Medical Record system.
 
-**Patient Kiosk**
-- New patient registration.
+The application currently supports local patient registration, patient lookup, visit management, and EMR synchronization queue management.
+
+**Primary integration target:** Bahmni Open-Source EMR.
+
+---
+
+## Key Features
+
+### 1. Patient Kiosk Interface
+- Patient registration interface.
 - Existing patient lookup.
-- English and Hindi language support.
-- Healthcare awareness information.
-- Government healthcare scheme information.
-- Nearby healthcare information.
-- Appointment support interface.
+- Basic patient information collection.
+- Accessible interface for community healthcare environments.
+- Hindi and English interface support.
 
-**Staff Dashboard**
-- Patient management.
-- Patient visit management.
-- EMR synchronization monitoring.
-- Queue status overview.
-- Recent EMR activity.
+### 2. Patient Management
+- Register new patients.
+- Generate unique patient identifiers.
+- Store patient information locally.
+- Search existing patients using mobile numbers.
 
-**Accessibility**
-- Adjustable font sizes.
-- High-contrast mode.
-- Browser-based voice assistance.
-- Responsive interface.
+### 3. Staff Dashboard
+- Search and review patient records.
+- View patient information.
+- Create patient visits.
+- Review previous visits.
+- Record basic clinical observations.
+- Update visit status.
 
-**EMR Integration Foundation**
+### 4. Visit Management
+
+The application supports structured collection of basic visit information, including:
+
+- Reported symptoms.
+- Temperature.
+- Systolic blood pressure.
+- Diastolic blood pressure.
+- Pulse.
+- Oxygen saturation (SpO₂).
+- Weight.
+- Visit status.
+- Visit date and time.
+
+These features support information collection and healthcare record management. The application does not independently provide a medical diagnosis.
+
+### 5. EMR Integration Foundation
+
+KiosksConnect includes an integration layer designed for future communication with Bahmni.
+
+Current capabilities include:
+
+- EMR configuration management.
 - Patient data mapping.
 - Visit data mapping.
-- EMR integration status.
-- Synchronization queue.
-- Retry and queue management.
+- EMR payload preview.
+- Integration status endpoints.
+- Local synchronization queue.
+- Queue status management.
+- Retry handling for failed queue records.
+
+**Important:** The integration foundation is implemented, but a successful live connection and data synchronization with a Bahmni server have not yet been verified.
 
 ---
 
 ## Technology Stack
 
-| Layer | Technology |
+| Component | Technology |
 |---|---|
-| Frontend | React.js |
+| Frontend | React |
 | Language | TypeScript |
 | Build Tool | Vite |
-| Styling | Tailwind CSS |
-| Backend | Python FastAPI |
+| Styling | CSS / Tailwind CSS |
+| Backend | Python |
+| Backend Framework | FastAPI |
 | Database | SQLite |
-| EMR | Bahmni / OpenMRS integration architecture |
-| Version Control | Git and GitHub |
+| API Communication | REST API / JSON |
+| EMR Integration Target | Bahmni |
+| Development Environment | Visual Studio Code |
+| Version Control | Git / GitHub |
 
 ---
 
-## Architecture
+## System Architecture
 
 ```text
-              KiosksConnect
-                    |
-             React + TypeScript
-                    |
-          ----------------------
-          |                    |
-      Patient Kiosk       Staff Dashboard
-          |                    |
-          -------- FastAPI -----
-                    |
-                  SQLite
-                    |
-             EMR Adapter
-                    |
-            Sync Queue
-                    |
-             Bahmni EMR
+             PATIENT / HEALTHCARE STAFF
+                         |
+                         v
+              REACT + TYPESCRIPT
+                  FRONTEND
+                         |
+                         v
+                  FASTAPI
+                   BACKEND
+                         |
+             +-----------+-----------+
+             |                       |
+             v                       v
+       PATIENT APIs              VISIT APIs
+             |                       |
+             +-----------+-----------+
+                         |
+                         v
+                   SQLITE DB
+                         |
+                         v
+                 EMR ADAPTER
+                         |
+                         v
+               SYNC QUEUE MANAGER
+                         |
+                         v
+               BAHMNI INTEGRATION
+                  (PENDING LIVE
+                  VERIFICATION)
 ```
+
+### Architecture Explanation
+
+**Frontend:** Provides the patient kiosk, staff dashboard, patient forms, and EMR monitoring interface.
+
+**Backend:** Handles patient registration, lookup, visit creation, database operations, and EMR-related endpoints.
+
+**Database:** SQLite provides local storage for patient, visit, and synchronization records.
+
+**EMR Adapter:** Prepares application records in structured formats intended for external EMR integration.
+
+**Synchronization Queue:** Organizes records awaiting synchronization and tracks their local processing status.
 
 ---
 
@@ -97,49 +159,75 @@ KiosksConnect/
 │   └── requirements.txt
 │
 ├── src/
+│   ├── api/
 │   ├── components/
+│   │   ├── ClinicalShell.tsx
+│   │   ├── StaffDashboard.tsx
+│   │   ├── NewPatient.tsx
+│   │   ├── EMRStatus.tsx
+│   │   └── EMRQueue.tsx
+│   │
 │   ├── hooks/
 │   ├── i18n/
+│   ├── styles/
 │   ├── App.tsx
-│   ├── App.css
-│   └── index.css
+│   └── main.tsx
 │
 ├── docs/
-│   └── BAHMNI_INTEGRATION.md
 │
-├── public/
 ├── .env.example
 ├── .gitignore
 ├── package.json
+├── index.html
+├── tsconfig.json
 ├── vite.config.ts
 └── README.md
 ```
 
+*Note: This is the documented core structure. Additional files and components may exist in the repository.*
+
 ---
 
-## Installation and Setup
+## Getting Started
+
+Follow these instructions to run the project locally.
 
 ### Prerequisites
 
-- Python 3.10+
-- Node.js
-- npm
-- Visual Studio Code
+Install the following:
 
-### 1. Clone Repository
+- Node.js and npm.
+- Python 3.10 or later.
+- Git.
+- Visual Studio Code (recommended).
+
+### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/pushpanjalisahu684-alt/KiosksConnect.git
+git clone <REPOSITORY_URL>
+```
+
+```bash
 cd KiosksConnect
 ```
 
-### 2. Backend Setup
+### 2. Start the Backend
+
+Open a terminal:
+
+```bash
+cd backend
+```
+
+Create a virtual environment:
+
+**Windows:**
 
 ```bash
 python -m venv .venv
 ```
 
-Activate the virtual environment:
+Activate it:
 
 ```bash
 .venv\Scripts\activate
@@ -148,63 +236,171 @@ Activate the virtual environment:
 Install dependencies:
 
 ```bash
-pip install -r backend/requirements.txt
+pip install -r requirements.txt
 ```
 
-Start backend:
+Start the FastAPI server:
 
 ```bash
-uvicorn backend.main:app --reload
+uvicorn main:app --reload --port 8000
 ```
 
-Backend runs at:
+Backend address:
 
-`http://127.0.0.1:8000`
+```text
+http://127.0.0.1:8000
+```
 
-### 3. Frontend Setup
+Interactive API documentation:
 
-Open another terminal:
+```text
+http://127.0.0.1:8000/docs
+```
+
+### 3. Start the Frontend
+
+Open a second terminal in the project root:
 
 ```bash
 npm install
+```
+
+Start the development server:
+
+```bash
 npm run dev
 ```
 
-Frontend runs at:
+Open the local Vite URL displayed in your terminal, normally:
 
-`http://localhost:5173`
-
-### 4. Production Build
-
-```bash
-npm run build
+```text
+http://localhost:5173
 ```
 
----
-
-## Bahmni Integration
-
-KiosksConnect includes a local EMR integration foundation with patient and visit data mapping, integration status monitoring and synchronization queue management.
-
-**Current implementation status:** Live Bahmni connectivity has not yet been verified. A running Bahmni instance, authentication configuration and validated API endpoints are required for actual record synchronization.
-
-See `docs/BAHMNI_INTEGRATION.md` for further details.
+Keep both frontend and backend terminals running while developing.
 
 ---
 
-## Future Scope
+## Backend API Overview
 
-- Live Bahmni API integration.
-- Secure staff authentication and role management.
-- Offline-first kiosk functionality.
-- Improved multilingual voice assistance.
-- Appointment scheduling integration.
-- Enhanced healthcare data security and audit logging.
+The backend exposes REST API endpoints.
+
+### Patient APIs
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/patients` | Register a patient |
+| GET | `/api/patients/lookup` | Search patient by mobile number |
+
+### Visit APIs
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/visits` | Create a visit |
+| GET | `/api/visits/patient/{patient_id}` | Retrieve patient visit history |
+| PATCH | `/api/visits/{visit_id}/status` | Update visit status |
+
+### EMR APIs
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/emr/status` | Check integration status |
+| GET | `/api/emr/capabilities` | View integration capabilities |
+| POST | `/api/emr/preview` | Preview mapped EMR payload |
+| POST | `/api/emr/queue` | Add a record to the queue |
+| GET | `/api/emr/queue` | Retrieve queue records |
+| GET | `/api/emr/queue/summary` | Retrieve queue summary |
+| POST | `/api/emr/queue/{id}/process` | Move a record to processing |
+| POST | `/api/emr/queue/{id}/fail` | Mark a record as failed |
+| POST | `/api/emr/queue/{id}/retry` | Retry a failed record |
 
 ---
 
-## Project Goal
+## Current Development Status
 
-To support accessible, organized and digitally connected community healthcare through an integrated kiosk-based approach.
+| Module | Status |
+|---|---|
+| React Frontend | Implemented |
+| Patient Registration | Implemented |
+| Patient Lookup | Implemented |
+| Staff Dashboard | Implemented |
+| Visit Management | Implemented |
+| SQLite Database | Implemented |
+| FastAPI Backend | Implemented |
+| EMR Adapter | Foundation implemented |
+| EMR Payload Preview | Implemented |
+| Local Synchronization Queue | Implemented |
+| EMR Monitoring Interface | Implemented |
+| Hindi / English Interface | Implemented |
+| Live Bahmni Connection | Pending verification |
+| External EMR Synchronization | Pending implementation and verification |
 
-**KiosksConnect – Connecting Community Healthcare to Digital Health Records.**
+---
+
+## Development Roadmap
+
+The following improvements are planned:
+
+1. Establish a working connection with a Bahmni test instance.
+2. Verify Bahmni authentication and supported APIs.
+3. Implement actual patient synchronization.
+4. Implement visit synchronization.
+5. Improve duplicate patient detection.
+6. Add robust error handling and synchronization logs.
+7. Implement secure staff authentication.
+8. Introduce role-based access control.
+9. Improve offline-first functionality.
+10. Add automated backend and frontend tests.
+11. Improve accessibility and multilingual support.
+12. Perform integration and security testing.
+
+---
+
+## Development Guidelines
+
+For contributors:
+
+- Understand the existing architecture before modifying code.
+- Keep frontend and backend responsibilities separate.
+- Reuse existing components wherever possible.
+- Do not hardcode credentials or API keys.
+- Test backend endpoints after modifying API logic.
+- Test frontend-backend communication after integration changes.
+- Document new API endpoints.
+- Do not claim live EMR synchronization without successful verification.
+- Use synthetic patient information for development and testing.
+
+---
+
+## Privacy and Security
+
+Healthcare information is sensitive.
+
+This project is currently a development prototype and should not be treated as a production-ready clinical information system.
+
+Development should follow these principles:
+
+- Never commit passwords, tokens, or API credentials.
+- Avoid uploading real patient information.
+- Use synthetic data for development.
+- Implement appropriate authentication and authorization before production use.
+- Protect patient information and database files.
+- Validate all incoming API requests.
+
+---
+
+## Project Vision
+
+KiosksConnect aims to provide a structured bridge between community healthcare kiosks and digital healthcare record systems.
+
+By combining accessible patient interfaces, organized backend services, and an extensible EMR integration layer, the project explores how digital infrastructure can support more connected community healthcare.
+
+---
+
+**Project:** KiosksConnect  
+**Integration Target:** Bahmni Open-Source EMR  
+**Frontend:** React + TypeScript  
+**Backend:** Python + FastAPI  
+**Database:** SQLite  
+
+*Built as a healthcare technology and EMR integration prototype.*

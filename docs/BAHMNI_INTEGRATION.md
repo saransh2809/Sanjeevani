@@ -1,176 +1,261 @@
-# KiosksConnect
-## Linking Healthcare Kiosks to Bahmni Open-Source EMR
+# KiosksConnect – Bahmni EMR Integration Guide
 
-### 1. Project Overview
+## 1. Introduction
 
-KiosksConnect is a community healthcare kiosk integration prototype designed to connect rural healthcare service points with digital health record management systems.
+KiosksConnect is designed to support the integration of healthcare kiosks with Bahmni Open-Source EMR.
 
-The project provides a unified interface for patients and healthcare staff to manage basic patient information and prepare healthcare records for integration with Bahmni Open-Source EMR.
+The purpose of this integration is to make patient and visit information collected through the kiosk available to healthcare professionals through an Electronic Medical Record (EMR) system.
 
-### 2. Objectives
+Bahmni is the intended external EMR platform.
 
-- Improve access to digital healthcare services in rural communities.
-- Simplify patient registration and record lookup.
-- Support healthcare staff in managing patient visits.
-- Develop an integration layer for Bahmni EMR.
-- Reduce manual handling of healthcare information.
-- Provide multilingual and accessible kiosk interfaces.
+This document explains the current integration architecture, existing backend components, configuration, and remaining development work.
 
-### 3. Technology Stack
+## 2. Integration Architecture
 
-| Component | Technology |
+The intended data flow is:
+
+```text
+        Patient / Healthcare Staff
+                   |
+                   v
+           KiosksConnect UI
+          (React + TypeScript)
+                   |
+                   v
+             FastAPI Backend
+                   |
+          +--------+--------+
+          |                 |
+          v                 v
+     SQLite Database    EMR Adapter
+                            |
+                            v
+                    Payload Preparation
+                            |
+                            v
+                    Synchronization Queue
+                            |
+                            v
+                     Bahmni EMR
+```
+
+**Important:** The diagram represents the intended integration architecture. Actual external communication with Bahmni must be configured and verified separately.
+
+## 3. Existing Integration Components
+
+The backend documentation identifies the following components:
+
+### `backend/emr_adapter.py`
+
+Responsible for the EMR adapter layer.
+
+Its intended responsibilities include:
+
+- Preparing application data for EMR integration.
+- Mapping internal patient and visit information.
+- Supporting integration payload generation.
+
+### `backend/emr_routes.py`
+
+Provides API routes related to EMR integration.
+
+These include status, capabilities, payload preview, and synchronization queue operations.
+
+### `backend/emr_sync.py`
+
+Supports the synchronization workflow and queue-related operations.
+
+Developers should inspect the current implementation before extending or replacing its behaviour.
+
+### `backend/main.py`
+
+Initializes the FastAPI application and connects the backend routes.
+
+The exact responsibilities and imports should be verified against the current source code.
+
+## 4. Integration API Endpoints
+
+The backend exposes the following documented integration endpoints:
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/emr/status` | Integration status |
+| GET | `/api/emr/capabilities` | Available integration capabilities |
+| POST | `/api/emr/preview` | Preview integration payload |
+| POST | `/api/emr/queue` | Add an item to the queue |
+| GET | `/api/emr/queue` | Retrieve queue items |
+| GET | `/api/emr/queue/summary` | Retrieve queue summary |
+| POST | `/api/emr/queue/{id}/process` | Process a queue item |
+| POST | `/api/emr/queue/{id}/fail` | Mark an item as failed |
+| POST | `/api/emr/queue/{id}/retry` | Retry an eligible item |
+
+Refer to FastAPI Swagger documentation for the exact request and response schemas.
+
+## 5. Environment Configuration
+
+The integration is designed to use environment variables for connection settings.
+
+Example configuration:
+
+```env
+BAHMNI_BASE_URL=http://localhost:8080
+BAHMNI_USERNAME=
+BAHMNI_PASSWORD=
+BAHMNI_ENABLED=false
+```
+
+These values are examples for local development.
+
+Before attempting an external connection:
+
+1. Confirm that a Bahmni instance is available.
+2. Obtain the correct instance URL.
+3. Configure the required authentication details.
+4. Verify the supported Bahmni API endpoints.
+5. Confirm that the configured account has the necessary permissions.
+6. Test the connection using non-production data.
+
+Never commit actual usernames, passwords, access tokens, or other secrets.
+
+## 6. Patient Data Mapping
+
+KiosksConnect maintains its own patient records.
+
+The integration layer needs to map these records to the patient representation supported by the target Bahmni installation.
+
+Potential mapping fields include:
+
+| KiosksConnect information | Integration consideration |
 |---|---|
-| Frontend | React.js |
-| Programming Language | TypeScript |
-| Build Tool | Vite |
-| Styling | Tailwind CSS |
-| Backend | Python FastAPI |
-| Database | SQLite |
-| EMR Integration | Bahmni / OpenMRS integration architecture |
-| Version Control | Git and GitHub |
+| Patient ID | External patient identifier mapping |
+| Name | Patient name |
+| Age | Demographic information |
+| Gender | Bahmni-supported gender representation |
+| Mobile | Contact information |
+| Village | Address/location information |
 
-### 4. System Architecture
+The final mapping must follow the actual Bahmni API contract and the configuration of the target installation.
 
-The application follows a frontend-backend architecture.
+Do not assume that a locally generated patient ID is automatically a valid Bahmni patient identifier.
 
-**Patient Interface**
-- Patient registration
-- Existing patient lookup
-- Healthcare information
-- Language selection
-- Accessibility controls
+## 7. Visit and Clinical Data Mapping
 
-**Staff Interface**
-- Staff dashboard
-- Patient record management
-- Visit management
-- EMR synchronization monitoring
+KiosksConnect supports visit-related information and clinical observations.
 
-**Backend**
-- FastAPI REST API
-- Patient and visit management
-- SQLite database
-- EMR integration routes
-- Synchronization queue
+Potential integration fields include:
 
-**Integration Layer**
-- Patient data mapping
-- Visit data mapping
-- EMR configuration
-- Synchronization queue management
-- Integration status monitoring
+- Symptoms
+- Temperature
+- Blood pressure
+- Pulse
+- SpO₂
+- Weight
 
-### 5. Major Modules
+These values must be mapped to the appropriate Bahmni concepts, encounter types, observation formats, and units.
 
-#### 5.1 Patient Registration
-Allows patients to submit basic demographic information through the kiosk interface.
+Before implementing this mapping, verify the concept definitions and API requirements in the target Bahmni instance.
 
-#### 5.2 Patient Lookup
-Allows existing patient records to be searched using a registered mobile number.
+## 8. Synchronization Queue
 
-#### 5.3 Staff Dashboard
-Provides healthcare staff with an interface to manage patient records and monitor healthcare activities.
+The queue is intended to manage records waiting for integration processing.
 
-#### 5.4 EMR Integration
-Provides an integration foundation for transferring structured patient and visit information into a compatible EMR system.
+Its workflow includes:
 
-#### 5.5 Synchronization Queue
-Maintains records awaiting synchronization and supports queue monitoring, retry and status management.
+1. Adding an integration item.
+2. Retrieving queued items.
+3. Processing an eligible item.
+4. Recording a failure when processing fails.
+5. Retrying an eligible failed item.
 
-#### 5.6 Accessibility
-Includes font-size controls, high-contrast mode and browser-based voice assistance.
+The application may expose local queue states such as pending, processing, failed, or completed. Verify the actual status names against the backend implementation.
 
-### 6. Bahmni Integration Workflow
+**Important distinction:**
 
-The proposed integration workflow is:
+- A record saved in SQLite is locally stored.
+- A record added to the queue is awaiting integration processing.
+- A record processed locally is not necessarily stored in Bahmni.
+- External synchronization should only be marked successful after the Bahmni system confirms the operation.
 
-1. Patient information is collected through the kiosk.
-2. Information is submitted to the FastAPI backend.
-3. Patient information is stored in the local database.
-4. The EMR integration layer maps the information into a structured format.
-5. The synchronization queue maintains records awaiting transfer.
-6. Records can be processed when a compatible Bahmni integration endpoint is configured.
-7. Synchronization results can be monitored.
+## 9. Current Integration Status
 
-### 7. API Overview
+The project contains an EMR integration layer, API endpoints, payload preview functionality, and a local synchronization queue.
 
-The backend provides the following API groups:
+However, a fully verified live Bahmni connection and successful external patient/visit synchronization have not yet been established.
 
-| Endpoint | Purpose |
-|---|---|
-| `/api/health` | Backend health check |
-| `/api/patients` | Patient registration |
-| `/api/patients/lookup` | Patient lookup |
-| `/api/visits` | Visit management |
-| `/api/emr/status` | EMR integration status |
-| `/api/emr/capabilities` | Integration capabilities |
-| `/api/emr/preview` | Preview mapped EMR data |
-| `/api/emr/queue` | View synchronization queue |
-| `/api/emr/queue/summary` | Queue statistics |
+The following items remain to be verified or completed:
 
-### 8. Installation and Execution
+- [ ] Confirm the target Bahmni instance and API version.
+- [ ] Configure authentication.
+- [ ] Verify connectivity from FastAPI to Bahmni.
+- [ ] Implement or verify patient creation and lookup against Bahmni.
+- [ ] Implement or verify visit and clinical observation mapping.
+- [ ] Implement external synchronization requests.
+- [ ] Handle authentication failures and API errors.
+- [ ] Add retry and duplicate-prevention safeguards.
+- [ ] Confirm successful synchronization using Bahmni responses.
+- [ ] Test the complete workflow using fictional data.
 
-**Prerequisites**
-- Python
-- Node.js and npm
-- Visual Studio Code
+## 10. Recommended Development Approach
 
-**Backend Setup**
+Developers continuing this integration should work in the following order:
 
-```bash
-.venv\Scripts\activate
-pip install -r backend/requirements.txt
-uvicorn backend.main:app --reload
-```
+**Phase 1 – Connection**
 
-Backend address:
+- Set up a test Bahmni instance.
+- Verify network connectivity.
+- Confirm authentication.
+- Identify supported API endpoints.
 
-`http://127.0.0.1:8000`
+**Phase 2 – Patient Integration**
 
-**Frontend Setup**
+- Map patient demographics.
+- Implement patient lookup.
+- Implement patient creation where required.
+- Store the relationship between local and external patient identifiers.
 
-```bash
-npm install
-npm run dev
-```
+**Phase 3 – Visit Integration**
 
-Frontend address:
+- Map visits and clinical observations.
+- Validate units and concept identifiers.
+- Test encounter creation against the target instance.
 
-`http://localhost:5173`
+**Phase 4 – Reliable Synchronization**
 
-**Production Build**
+- Connect queue processing to actual external API requests.
+- Handle errors and timeouts.
+- Prevent duplicate submissions.
+- Record external identifiers and confirmation responses.
+- Implement safe retry behaviour.
 
-```bash
-npm run build
-```
+**Phase 5 – End-to-End Testing**
 
-### 9. Integration Limitations
+- Register a fictional patient.
+- Create a visit.
+- Submit the integration request.
+- Verify the patient and visit in Bahmni.
+- Confirm that the local synchronization status reflects the actual result.
 
-The current implementation provides a local EMR integration foundation.
+## 11. Security and Privacy
 
-A live Bahmni connection has not yet been verified. Actual synchronization requires:
+Healthcare information must be handled carefully.
 
-- A running Bahmni instance.
-- Valid authentication credentials.
-- Configured API endpoints.
-- Verified patient and visit mappings.
-- Testing against the target EMR environment.
+- Use fictional patient information during development.
+- Never upload real patient records to public repositories.
+- Store credentials in environment variables or an appropriate secrets manager.
+- Do not expose credentials in frontend code.
+- Avoid logging sensitive patient information.
+- Use HTTPS and appropriate access controls in deployed environments.
+- Follow applicable healthcare data protection requirements.
 
-The local synchronization queue must not be interpreted as confirmation that records have reached a live Bahmni server.
+## 12. Useful Resources
 
-### 10. Future Scope
+- Bahmni official website: https://www.bahmni.org/
+- Bahmni documentation: https://bahmni.atlassian.net/wiki/
+- KiosksConnect API documentation: `http://127.0.0.1:8000/docs`
 
-- Live Bahmni API integration.
-- Secure authentication and role-based access.
-- Improved patient identity matching.
-- Offline-first kiosk functionality.
-- Multilingual voice interaction.
-- Appointment scheduling integration.
-- Integration with additional healthcare information systems.
-- Enhanced security and audit logging.
+---
 
-### 11. Conclusion
-
-KiosksConnect demonstrates a modular approach to connecting community healthcare kiosks with digital health record systems.
-
-By combining patient-facing interfaces, staff management tools and an EMR integration foundation, the project aims to support more accessible and organized healthcare information management in rural communities.
+**Project:** KiosksConnect  
+**Integration Target:** Bahmni Open-Source EMR  
+**Integration Type:** REST API-based integration  
+**Current Stage:** Integration development and verification

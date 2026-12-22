@@ -2,8 +2,8 @@ export type Language = 'en' | 'hi'
 
 export const translations = {
   en: {
-    brand: 'Sanjeevani Care',
-    title: 'Clinical Support Hub',
+    brand: 'KiosksConnect',
+    title: 'Community Healthcare Kiosk',
     secureChat: 'Secure chat',
 
     medicationReminder: 'Medication reminder',
@@ -30,22 +30,22 @@ export const translations = {
   },
 
   hi: {
-    brand: 'संजीवनी केयर',
-    title: 'स्वास्थ्य सहायता केंद्र',
+    brand: 'किओस्क्सकनेक्ट',
+    title: 'सामुदायिक स्वास्थ्य सेवा केंद्र',
     secureChat: 'सुरक्षित चैट',
 
-    medicationReminder: 'दवा की याद दिलाएँ',
+    medicationReminder: 'दवा की याद दिलाना',
     symptomCheck: 'लक्षणों की जाँच',
     carePlan: 'देखभाल योजना',
 
-    placeholder: 'आज आप कैसा महसूस कर रहे हैं, बताएँ...',
+    placeholder: 'आज आप कैसा महसूस कर रहे हैं, बताएं...',
     typeMessage: 'अपना संदेश लिखें',
     send: 'भेजें',
 
-    startVoice: 'बोलकर संदेश दें',
+    startVoice: 'आवाज़ से लिखें',
     stopVoice: 'रिकॉर्डिंग बंद करें',
     listening: 'सुन रहे हैं...',
-    speechCaptured: 'आपकी आवाज़ रिकॉर्ड हो गई है।',
+    speechCaptured: 'आवाज़ रिकॉर्ड हो गई।',
     recordingStopped: 'रिकॉर्डिंग बंद हो गई।',
     voiceUnsupported: 'इस ब्राउज़र में वॉइस इनपुट उपलब्ध नहीं है।',
     microphoneError: 'माइक्रोफ़ोन की अनुमति नहीं मिली या उपलब्ध नहीं है।',
@@ -53,7 +53,7 @@ export const translations = {
     medicalDisclaimer:
       'यह पेशेवर चिकित्सा सलाह का विकल्प नहीं है।',
 
-    remove: 'हटाएँ',
-    addImage: 'तस्वीर जोड़ें',
+    remove: 'हटाएं',
+    addImage: 'चित्र जोड़ें',
   },
 } as const

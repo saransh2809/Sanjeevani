@@ -61,11 +61,15 @@ export function EMRStatus() {
   }, [checkConnection])
 
   return (
-    <section className="rounded-xl border border-(--color-border) bg-(--color-panel) p-5 shadow-sm">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <section className="mb-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] p-5 text-[var(--color-text)] shadow-sm transition-colors duration-300">
+
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold">◈ EMR Integration Status</h2>
-          <p className="text-sm text-(--color-muted)">
+          <h2 className="text-lg font-bold">
+            ◈ EMR Integration Status
+          </h2>
+
+          <p className="mt-1 text-sm text-[var(--color-muted)]">
             System and Bahmni integration monitoring
           </p>
         </div>
@@ -74,13 +78,14 @@ export function EMRStatus() {
           type="button"
           onClick={() => void checkConnection()}
           disabled={status.loading}
-          className="rounded-lg border border-(--color-border) px-4 py-2 text-sm font-medium hover:opacity-75 disabled:opacity-50"
+          className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-semibold text-[var(--color-text)] transition hover:opacity-75 disabled:cursor-not-allowed disabled:opacity-50"
         >
           ↻ {status.loading ? 'Checking...' : 'Refresh'}
         </button>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+
         <StatusItem
           label="Backend API"
           connected={status.backend}
@@ -98,19 +103,24 @@ export function EMRStatus() {
           connected={false}
           loading={false}
         />
+
       </div>
 
       {!status.loading && status.error && (
-        <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300"
+        >
           {status.error}
-        </p>
+        </div>
       )}
 
       {!status.loading && status.backend && (
-        <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+        <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-300">
           Backend is operational. Live Bahmni connectivity has not yet been verified.
-        </p>
+        </div>
       )}
+
     </section>
   )
 }
@@ -125,16 +135,41 @@ function StatusItem({
   loading: boolean
 }) {
   return (
-    <div className="rounded-lg border border-(--color-border) p-4">
-      <p className="text-sm text-(--color-muted)">{label}</p>
+    <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 transition-colors duration-300">
 
-      <p className="mt-2 font-semibold">
-        {loading
-          ? 'Checking...'
-          : connected
-            ? '● Connected'
-            : '● Not connected'}
+      <p className="text-sm font-medium text-[var(--color-muted)]">
+        {label}
       </p>
+
+      <div className="mt-3 flex items-center gap-2">
+
+        <span
+          className={`h-2.5 w-2.5 rounded-full ${
+            loading
+              ? 'animate-pulse bg-amber-500'
+              : connected
+                ? 'bg-emerald-500'
+                : 'bg-red-500'
+          }`}
+        />
+
+        <p
+          className={`text-sm font-bold ${
+            loading
+              ? 'text-amber-600 dark:text-amber-300'
+              : connected
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-red-600 dark:text-red-400'
+          }`}
+        >
+          {loading
+            ? 'Checking...'
+            : connected
+              ? 'Connected'
+              : 'Not connected'}
+        </p>
+
+      </div>
     </div>
   )
 }
