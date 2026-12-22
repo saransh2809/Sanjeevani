@@ -73,7 +73,66 @@ export function ClinicalShell() {
     if (!SpeechRecognition) {
       setSpeechSupported(false)
     }
+
+    return () => {
+      recognitionRef.current?.stop()
+      window.speechSynthesis?.cancel()
+    }
   }, [])
+
+  const speakText = (text: string) => {
+    if (!('speechSynthesis' in window)) {
+      setVoiceStatus(
+        language === 'hi'
+          ? 'आपके ब्राउज़र में आवाज़ की सुविधा उपलब्ध नहीं है।'
+          : 'Voice guidance is not available in this browser.'
+      )
+      return
+    }
+
+    window.speechSynthesis.cancel()
+
+    const utterance = new SpeechSynthesisUtterance(text)
+    utterance.lang = language === 'hi' ? 'hi-IN' : 'en-IN'
+    utterance.rate = 0.9
+    utterance.pitch = 1
+
+    utterance.onstart = () => {
+      setVoiceStatus(
+        language === 'hi' ? 'निर्देश सुनाए जा रहे हैं...' : 'Speaking instructions...'
+      )
+    }
+
+    utterance.onend = () => {
+      setVoiceStatus(
+        language === 'hi' ? 'निर्देश पूरे हुए।' : 'Instructions completed.'
+      )
+    }
+
+    utterance.onerror = () => {
+      setVoiceStatus(
+        language === 'hi' ? 'आवाज़ चलाने में समस्या हुई।' : 'Unable to play voice guidance.'
+      )
+    }
+
+    window.speechSynthesis.speak(utterance)
+  }
+
+  const stopSpeaking = () => {
+    window.speechSynthesis?.cancel()
+    setVoiceStatus(
+      language === 'hi' ? 'आवाज़ बंद कर दी गई।' : 'Voice guidance stopped.'
+    )
+  }
+
+  const handleLookupGuidance = () => {
+    const instructions =
+      language === 'hi'
+        ? 'अपना स्वास्थ्य रिकॉर्ड खोजने के लिए पंजीकरण के समय इस्तेमाल किया गया दस अंकों का मोबाइल नंबर दर्ज करें। फिर रिकॉर्ड खोजें बटन दबाएं। यदि आपको सहायता चाहिए तो स्वास्थ्य केंद्र के कर्मचारी से संपर्क करें।'
+        : 'To find your health record, enter the ten digit mobile number you used during registration. Then press the Search Patient Record button. If you need assistance, please contact the healthcare centre staff.'
+
+    speakText(instructions)
+  }
 
   const handleVoiceToggle = () => {
     const SpeechRecognition =
@@ -186,6 +245,9 @@ export function ClinicalShell() {
         'Make sure you enter the same mobile number used during registration.',
       clear: 'Clear Search',
       resultNote: 'Registration details retrieved from the patient database.',
+      voiceGuide: 'Listen to Instructions',
+      stopVoice: 'Stop Voice',
+      resultCount: '10 digits required',
     },
     hi: {
       existingTitle: 'अपना स्वास्थ्य रिकॉर्ड खोजें',
@@ -219,6 +281,9 @@ export function ClinicalShell() {
         'वही मोबाइल नंबर दर्ज करें जिसका इस्तेमाल पंजीकरण के समय किया था।',
       clear: 'खोज साफ करें',
       resultNote: 'मरीज डेटाबेस से पंजीकरण की जानकारी प्राप्त हुई है।',
+      voiceGuide: 'निर्देश सुनें',
+      stopVoice: 'आवाज़ बंद करें',
+      resultCount: '10 अंक आवश्यक हैं',
     },
   }
 
@@ -290,9 +355,10 @@ export function ClinicalShell() {
             <div className="flex items-center gap-2">
               <select
                 value={language}
-                onChange={(event) =>
+                onChange={(event) => {
+                  stopSpeaking()
                   setLanguage(event.target.value as 'en' | 'hi')
-                }
+                }}
                 aria-label="Select language"
                 className="rounded-full border border-(--color-border) bg-(--color-panel) px-3 py-2 text-sm text-(--color-text) outline-none focus:ring-2 focus:ring-(--color-accent)"
               >
@@ -310,6 +376,8 @@ export function ClinicalShell() {
             <div className="p-4 sm:p-6">
               <KioskHome
                 onSelect={(action) => {
+                  stopSpeaking()
+
                   if (action === 'new') {
                     setActiveScreen('new')
                   } else if (action === 'existing') {
@@ -349,6 +417,34 @@ export function ClinicalShell() {
                 <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-(--color-muted) sm:text-base">
                   {pageText.existingSubtitle}
                 </p>
+
+                <div className="mt-5 flex flex-wrap justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleLookupGuidance}
+                    className="min-h-12 rounded-xl bg-(--color-accent)/10 px-5 py-3 text-sm font-bold text-(--color-accent) transition hover:bg-(--color-accent)/20 focus:outline-none focus:ring-2 focus:ring-(--color-accent)"
+                  >
+                    🔊 {pageText.voiceGuide}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={stopSpeaking}
+                    className="min-h-12 rounded-xl border border-(--color-border) px-5 py-3 text-sm font-semibold text-(--color-text) transition hover:bg-(--color-bg)"
+                  >
+                    {pageText.stopVoice}
+                  </button>
+                </div>
+
+                {voiceStatus && (
+                  <p
+                    className="mt-3 text-xs text-(--color-muted)"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {voiceStatus}
+                  </p>
+                )}
               </div>
 
               <div className="mx-auto w-full max-w-lg rounded-3xl border border-(--color-border) bg-(--color-bg) p-5 sm:p-7">
@@ -364,12 +460,12 @@ export function ClinicalShell() {
                   id="existing-patient-mobile"
                   type="tel"
                   inputMode="numeric"
-                  autoComplete="tel-national"
+                  autoComplete="off"
                   maxLength={10}
                   value={patientQuery}
                   onChange={(event) => {
                     setPatientQuery(
-                      event.target.value.replace(/\D/g, '')
+                      event.target.value.replace(/\D/g, '').slice(0, 10)
                     )
                     setLookupMessage('')
                     setPatientRecord(null)
@@ -384,6 +480,11 @@ export function ClinicalShell() {
                   aria-describedby="patient-lookup-hint"
                   className="min-h-14 w-full rounded-xl border border-(--color-border) bg-(--color-panel) px-4 py-4 text-lg tracking-wider text-(--color-text) outline-none transition focus:border-(--color-accent) focus:ring-4 focus:ring-(--color-accent)/10"
                 />
+
+                <div className="mt-2 flex justify-between text-xs text-(--color-muted)">
+                  <span>{pageText.resultCount}</span>
+                  <span>{patientQuery.length}/10</span>
+                </div>
 
                 <p
                   id="patient-lookup-hint"
@@ -524,7 +625,10 @@ export function ClinicalShell() {
               <div className="text-center">
                 <button
                   type="button"
-                  onClick={() => setActiveScreen('home')}
+                  onClick={() => {
+                    stopSpeaking()
+                    setActiveScreen('home')
+                  }}
                   className="min-h-12 rounded-xl border border-(--color-border) bg-(--color-panel) px-6 py-3 font-semibold text-(--color-text) transition hover:bg-(--color-bg)"
                 >
                   ← {pageText.back}

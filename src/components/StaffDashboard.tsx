@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
+import { PatientQR } from './PatientQR'
 
 interface Patient {
   patient_id: string
@@ -12,79 +13,47 @@ interface Patient {
 interface Visit {
   visit_id: string
   patient_id: string
-  symptoms: string
-  temperature: number | null
-  systolic_bp: number | null
-  diastolic_bp: number | null
-  pulse: number | null
-  spo2: number | null
-  weight: number | null
+  symptoms?: string
+  temperature?: number
+  systolic_bp?: number
+  diastolic_bp?: number
+  pulse?: number
+  spo2?: number
+  weight?: number
   status: string
-  created_at: string
+  created_at?: string
 }
 
-const statusLabels: Record<string, string> = {
-  pending: 'Pending',
-  in_progress: 'In Progress',
-  completed: 'Completed',
-  referred: 'Referred',
+const API = '/api'
+
+const emptyVisit = {
+  symptoms: '',
+  temperature: '',
+  systolic_bp: '',
+  diastolic_bp: '',
+  pulse: '',
+  spo2: '',
+  weight: '',
 }
 
-const statusStyles: Record<string, string> = {
-  pending: 'bg-amber-50 text-amber-700 border-amber-200',
-  in_progress: 'bg-blue-50 text-blue-700 border-blue-200',
-  completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  referred: 'bg-purple-50 text-purple-700 border-purple-200',
-}
-
-function StaffDashboard() {
+export function StaffDashboard() {
   const [mobile, setMobile] = useState('')
   const [patient, setPatient] = useState<Patient | null>(null)
   const [visits, setVisits] = useState<Visit[]>([])
+  const [form, setForm] = useState(emptyVisit)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [showForm, setShowForm] = useState(false)
+  const [totalSearches, setTotalSearches] = useState(0)
 
-  const [form, setForm] = useState({
-    symptoms: '',
-    temperature: '',
-    systolic_bp: '',
-    diastolic_bp: '',
-    pulse: '',
-    spo2: '',
-    weight: '',
-  })
-
-  const loadVisits = useCallback(async (patientId: string) => {
-    try {
-      const response = await fetch(
-        `/api/visits/patient/${encodeURIComponent(patientId)}`
-      )
-
-      if (!response.ok) {
-        throw new Error('Unable to load visit history.')
-      }
-
-      const data = await response.json()
-      setVisits(Array.isArray(data) ? data : data.visits || [])
-    } catch (err) {
-      setVisits([])
-      setError(err instanceof Error ? err.message : 'Unable to load visits.')
-    }
-  }, [])
-
-  const searchPatient = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-
-    if (!/^\d{10}$/.test(mobile.trim())) {
-      setError('Enter a valid 10-digit mobile number.')
+  const searchPatient = async () => {
+    if (!/^[6-9]\d{9}$/.test(mobile)) {
+      setMessage('Enter a valid 10-digit demo mobile number.')
       return
     }
 
     setLoading(true)
-    setError('')
     setMessage('')
     setPatient(null)
     setVisits([])
@@ -92,95 +61,92 @@ function StaffDashboard() {
 
     try {
       const response = await fetch(
-        `/api/patients/lookup?mobile=${encodeURIComponent(mobile.trim())}`
+        `${API}/patients/lookup?mobile=${encodeURIComponent(mobile)}`
       )
 
-      if (!response.ok) {
-        if (response.status === 404) {
-          throw new Error('No patient registration was found for this number.')
-        }
-        throw new Error('Unable to search for this patient.')
+      if (response.status === 404) {
+        setMessage('No patient record found.')
+        return
       }
+
+      if (!response.ok) throw new Error('Patient search failed.')
 
       const data: Patient = await response.json()
       setPatient(data)
-      await loadVisits(data.patient_id)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Patient search failed.')
+      setTotalSearches((count) => count + 1)
+
+      const historyResponse = await fetch(
+        `${API}/visits/patient/${encodeURIComponent(data.patient_id)}`
+      )
+
+      if (historyResponse.ok) {
+        const history = await historyResponse.json()
+        setVisits(Array.isArray(history) ? history : history.visits ?? [])
+      }
+    } catch (error) {
+      console.error(error)
+      setMessage('Unable to connect to the server.')
     } finally {
       setLoading(false)
     }
   }
 
-  const updateForm = (field: keyof typeof form, value: string) => {
+  const updateForm = (field: keyof typeof emptyVisit, value: string) => {
     setForm((previous) => ({ ...previous, [field]: value }))
   }
 
   const createVisit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-
     if (!patient) return
 
-    if (!form.symptoms.trim()) {
-      setError('Please enter the patient-reported symptoms.')
-      return
-    }
-
     setSaving(true)
-    setError('')
     setMessage('')
 
-    const numericValue = (value: string) =>
-      value.trim() === '' ? null : Number(value)
+    const payload = {
+      patient_id: patient.patient_id,
+      symptoms: form.symptoms.trim(),
+      temperature: form.temperature ? Number(form.temperature) : null,
+      systolic_bp: form.systolic_bp ? Number(form.systolic_bp) : null,
+      diastolic_bp: form.diastolic_bp ? Number(form.diastolic_bp) : null,
+      pulse: form.pulse ? Number(form.pulse) : null,
+      spo2: form.spo2 ? Number(form.spo2) : null,
+      weight: form.weight ? Number(form.weight) : null,
+      status: 'pending',
+    }
 
     try {
-      const response = await fetch('/api/visits', {
+      const response = await fetch(`${API}/visits`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          patient_id: patient.patient_id,
-          symptoms: form.symptoms.trim(),
-          temperature: numericValue(form.temperature),
-          systolic_bp: numericValue(form.systolic_bp),
-          diastolic_bp: numericValue(form.diastolic_bp),
-          pulse: numericValue(form.pulse),
-          spo2: numericValue(form.spo2),
-          weight: numericValue(form.weight),
-        }),
+        body: JSON.stringify(payload),
       })
 
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.detail || 'Unable to create visit.')
-      }
+      if (!response.ok) throw new Error('Visit could not be saved.')
 
       setMessage('Visit record created successfully.')
-      setForm({
-        symptoms: '',
-        temperature: '',
-        systolic_bp: '',
-        diastolic_bp: '',
-        pulse: '',
-        spo2: '',
-        weight: '',
-      })
+      setForm(emptyVisit)
       setShowForm(false)
-      await loadVisits(patient.patient_id)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Visit creation failed.')
+
+      const historyResponse = await fetch(
+        `${API}/visits/patient/${encodeURIComponent(patient.patient_id)}`
+      )
+
+      if (historyResponse.ok) {
+        const history = await historyResponse.json()
+        setVisits(Array.isArray(history) ? history : history.visits ?? [])
+      }
+    } catch (error) {
+      console.error(error)
+      setMessage('Unable to save visit. Check the backend.')
     } finally {
       setSaving(false)
     }
   }
 
-  const updateStatus = async (visitId: string, status: string) => {
-    setError('')
-    setMessage('')
-
+  const updateVisitStatus = async (visitId: string, status: string) => {
     try {
       const response = await fetch(
-        `/api/visits/${encodeURIComponent(visitId)}/status`,
+        `${API}/visits/${encodeURIComponent(visitId)}/status`,
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -188,311 +154,315 @@ function StaffDashboard() {
         }
       )
 
-      const data = await response.json()
+      if (!response.ok) throw new Error('Status update failed.')
 
-      if (!response.ok) {
-        throw new Error(data.detail || 'Unable to update visit status.')
-      }
+      setVisits((previous) =>
+        previous.map((visit) =>
+          visit.visit_id === visitId ? { ...visit, status } : visit
+        )
+      )
 
       setMessage('Visit status updated.')
-      if (patient) await loadVisits(patient.patient_id)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Status update failed.')
+    } catch (error) {
+      console.error(error)
+      setMessage('Could not update visit status.')
     }
   }
 
-  const inputClass =
-    'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100'
+  const resetDashboard = () => {
+    setMobile('')
+    setPatient(null)
+    setVisits([])
+    setMessage('')
+    setShowForm(false)
+    setForm(emptyVisit)
+  }
 
-  const labelClass =
-    'mb-2 block text-sm font-semibold text-slate-600'
+  const statusStyle = (status: string) => {
+    switch (status.toLowerCase()) {
+      case 'completed':
+        return 'bg-emerald-100 text-emerald-800'
+      case 'processing':
+      case 'in_progress':
+        return 'bg-blue-100 text-blue-800'
+      case 'failed':
+        return 'bg-red-100 text-red-800'
+      default:
+        return 'bg-amber-100 text-amber-800'
+    }
+  }
 
   return (
-    <section className="space-y-7">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="mb-1 text-sm font-semibold uppercase tracking-widest text-emerald-700">
-            Healthcare Administration
-          </p>
-          <h2 className="text-3xl font-extrabold tracking-tight text-slate-800">
-            Staff Dashboard
-          </h2>
-          <p className="mt-2 text-sm text-slate-500">
-            Manage patient records, clinical visits and patient history.
-          </p>
-        </div>
+    <main className="min-h-screen bg-slate-50 p-4 text-slate-800 sm:p-7">
+      <div className="mx-auto max-w-6xl space-y-7">
 
-        <div className="rounded-2xl border border-emerald-100 bg-emerald-50 px-5 py-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-            System
-          </p>
-          <p className="mt-1 font-bold text-emerald-800">Staff Workspace</p>
-        </div>
-      </div>
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.25em] text-teal-700">
+              KiosksConnect
+            </p>
+            <h1 className="mt-2 text-3xl font-bold">Staff Dashboard</h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Patient records and visit management
+            </p>
+          </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-7">
-        <div className="mb-5">
-          <h3 className="text-lg font-bold text-slate-800">
-            Find Existing Patient
-          </h3>
+          <div className="rounded-xl border bg-white px-4 py-3">
+            <p className="text-xs text-slate-500">Session</p>
+            <p className="font-semibold text-teal-700">Staff Workspace</p>
+          </div>
+        </header>
+
+        <section className="grid gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border bg-white p-5 shadow-sm">
+            <p className="text-sm text-slate-500">Current Patient</p>
+            <p className="mt-2 text-3xl font-bold">{patient ? '1' : '0'}</p>
+          </div>
+
+          <div className="rounded-2xl border bg-white p-5 shadow-sm">
+            <p className="text-sm text-slate-500">Visits Loaded</p>
+            <p className="mt-2 text-3xl font-bold">{visits.length}</p>
+          </div>
+
+          <div className="rounded-2xl border bg-white p-5 shadow-sm">
+            <p className="text-sm text-slate-500">Successful Searches</p>
+            <p className="mt-2 text-3xl font-bold">{totalSearches}</p>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border bg-white p-5 shadow-sm sm:p-7">
+          <h2 className="text-xl font-bold">Find Patient</h2>
           <p className="mt-1 text-sm text-slate-500">
-            Search using the mobile number registered at the healthcare kiosk.
+            Search using a registered demo mobile number.
           </p>
-        </div>
 
-        <form onSubmit={searchPatient} className="flex flex-col gap-3 sm:flex-row">
-          <input
-            type="tel"
-            value={mobile}
-            onChange={(event) => setMobile(event.target.value.replace(/\D/g, '').slice(0, 10))}
-            placeholder="Enter 10-digit mobile number"
-            maxLength={10}
-            className={`${inputClass} flex-1`}
-          />
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="rounded-xl bg-emerald-700 px-7 py-3 font-semibold text-white shadow-sm transition hover:bg-emerald-800 disabled:opacity-60"
-          >
-            {loading ? 'Searching...' : 'Search Patient'}
-          </button>
-        </form>
-      </div>
-
-      {error && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-700">
-          {error}
-        </div>
-      )}
-
-      {message && (
-        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-700">
-          {message}
-        </div>
-      )}
-
-      {patient && (
-        <>
-          <div className="rounded-2xl border border-emerald-100 bg-white p-5 shadow-sm md:p-7">
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
-                  Patient Information
-                </p>
-                <h3 className="mt-2 text-2xl font-extrabold text-slate-800">
-                  {patient.name}
-                </h3>
-              </div>
-
-              <span className="rounded-full bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-700">
-                Registered Patient
-              </span>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {[
-                ['Patient ID', patient.patient_id],
-                ['Age', `${patient.age} years`],
-                ['Gender', patient.gender],
-                ['Mobile', patient.mobile],
-                ['Village', patient.village || 'Not provided'],
-              ].map(([label, value]) => (
-                <div key={label} className="rounded-xl bg-slate-50 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    {label}
-                  </p>
-                  <p className="mt-2 break-all font-bold text-slate-700">
-                    {value}
-                  </p>
-                </div>
-              ))}
-            </div>
+          <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+            <input
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              value={mobile}
+              onChange={(event) =>
+                setMobile(event.target.value.replace(/\D/g, ''))
+              }
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void searchPatient()
+              }}
+              placeholder="Enter 10-digit mobile number"
+              className="min-h-12 flex-1 rounded-xl border px-4 outline-none focus:border-teal-600"
+            />
 
             <button
-              onClick={() => setShowForm((previous) => !previous)}
-              className="mt-6 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-800"
+              type="button"
+              onClick={() => void searchPatient()}
+              disabled={loading}
+              className="min-h-12 rounded-xl bg-teal-700 px-7 font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
             >
-              {showForm ? 'Close Visit Form' : '+ Create New Visit'}
+              {loading ? 'Searching...' : 'Search Patient'}
             </button>
           </div>
 
-          {showForm && (
-            <form
-              onSubmit={createVisit}
-              className="space-y-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-7"
-            >
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
-                  Clinical Record
-                </p>
-                <h3 className="mt-2 text-xl font-extrabold text-slate-800">
-                  New Patient Visit
-                </h3>
-                <p className="mt-1 text-sm text-slate-500">
-                  Enter observations and information collected by healthcare staff.
-                </p>
-              </div>
+          {message && (
+            <p role="status" className="mt-4 rounded-xl bg-slate-100 p-3 text-sm">
+              {message}
+            </p>
+          )}
+        </section>
 
-              <div>
-                <label className={labelClass}>Patient-reported Symptoms *</label>
-                <textarea
-                  required
-                  rows={3}
-                  value={form.symptoms}
-                  onChange={(event) => updateForm('symptoms', event.target.value)}
-                  placeholder="Enter symptoms reported by the patient..."
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
-                <h4 className="mb-4 font-bold text-slate-700">
-                  Vital Measurements
-                </h4>
-
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                  {[
-                    ['temperature', 'Temperature (°C)'],
-                    ['systolic_bp', 'Systolic BP (mmHg)'],
-                    ['diastolic_bp', 'Diastolic BP (mmHg)'],
-                    ['pulse', 'Pulse (bpm)'],
-                    ['spo2', 'SpO₂ (%)'],
-                    ['weight', 'Weight (kg)'],
-                  ].map(([field, label]) => (
-                    <div key={field}>
-                      <label className={labelClass}>{label}</label>
-                      <input
-                        type="number"
-                        step="any"
-                        value={form[field as keyof typeof form]}
-                        onChange={(event) =>
-                          updateForm(field as keyof typeof form, event.target.value)
-                        }
-                        placeholder="Enter value"
-                        className={inputClass}
-                      />
-                    </div>
-                  ))}
+        {patient && (
+          <>
+            <section className="rounded-2xl border bg-white p-5 shadow-sm sm:p-7">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-teal-700">
+                    Patient Record
+                  </p>
+                  <h2 className="mt-2 text-2xl font-bold">{patient.name}</h2>
                 </div>
-              </div>
-
-              <div className="flex flex-wrap gap-3 border-t border-slate-100 pt-5">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-emerald-700 px-7 py-3 font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
-                >
-                  {saving ? 'Saving...' : 'Save Visit Record'}
-                </button>
 
                 <button
                   type="button"
-                  onClick={() => setShowForm(false)}
-                  className="rounded-xl border border-slate-200 px-6 py-3 font-semibold text-slate-600 hover:bg-slate-50"
+                  onClick={resetDashboard}
+                  className="rounded-lg border px-4 py-2 text-sm font-semibold"
                 >
-                  Cancel
+                  Clear Patient
                 </button>
               </div>
-            </form>
-          )}
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5 md:p-7">
-              <div>
-                <h3 className="text-xl font-extrabold text-slate-800">
-                  Visit History
-                </h3>
-                <p className="mt-1 text-sm text-slate-500">
-                  Previously recorded patient visits and their workflow status.
-                </p>
+              <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {[
+                  ['Patient ID', patient.patient_id],
+                  ['Age', patient.age],
+                  ['Gender', patient.gender],
+                  ['Mobile', patient.mobile],
+                  ['Village', patient.village],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <p className="text-xs text-slate-500">{label}</p>
+                    <p className="mt-1 break-words font-semibold">{value}</p>
+                  </div>
+                ))}
               </div>
 
-              <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-bold text-slate-600">
-                {visits.length} Records
-              </span>
-            </div>
+              <PatientQR patientId={patient.patient_id} />
+            </section>
 
-            {visits.length === 0 ? (
-              <div className="p-10 text-center">
-                <p className="font-semibold text-slate-600">No visits recorded yet.</p>
-                <p className="mt-2 text-sm text-slate-400">
-                  Create a new visit to add the first record.
-                </p>
+            <section className="rounded-2xl border bg-white p-5 shadow-sm sm:p-7">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold">Visit Management</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Create and review visit records.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowForm((value) => !value)}
+                  className="rounded-xl bg-teal-700 px-5 py-3 font-semibold text-white"
+                >
+                  {showForm ? 'Close Form' : '+ New Visit'}
+                </button>
               </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] text-left">
-                  <thead className="bg-slate-50">
-                    <tr>
-                      <th className="px-5 py-4 text-xs font-bold uppercase text-slate-500">Date</th>
-                      <th className="px-5 py-4 text-xs font-bold uppercase text-slate-500">Symptoms</th>
-                      <th className="px-5 py-4 text-xs font-bold uppercase text-slate-500">Vitals</th>
-                      <th className="px-5 py-4 text-xs font-bold uppercase text-slate-500">Status</th>
-                      <th className="px-5 py-4 text-xs font-bold uppercase text-slate-500">Update</th>
-                    </tr>
-                  </thead>
 
-                  <tbody>
+              {showForm && (
+                <form onSubmit={createVisit} className="mt-6 space-y-5 rounded-xl bg-slate-50 p-5">
+                  <h3 className="font-bold">New Visit Information</h3>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold">
+                      Reported Symptoms
+                    </label>
+                    <textarea
+                      value={form.symptoms}
+                      onChange={(event) => updateForm('symptoms', event.target.value)}
+                      rows={3}
+                      placeholder="Enter information reported by the patient"
+                      className="w-full rounded-xl border bg-white p-3"
+                    />
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {[
+                      ['temperature', 'Temperature (°C)'],
+                      ['systolic_bp', 'Systolic BP'],
+                      ['diastolic_bp', 'Diastolic BP'],
+                      ['pulse', 'Pulse'],
+                      ['spo2', 'SpO₂ (%)'],
+                      ['weight', 'Weight (kg)'],
+                    ].map(([field, label]) => (
+                      <div key={field}>
+                        <label className="mb-2 block text-sm font-semibold">
+                          {label}
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          value={form[field as keyof typeof form]}
+                          onChange={(event) =>
+                            updateForm(field as keyof typeof form, event.target.value)
+                          }
+                          className="w-full rounded-xl border bg-white p-3"
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <p className="text-xs text-slate-500">
+                    Record only measurements collected by authorized staff.
+                    This form does not provide diagnosis or treatment advice.
+                  </p>
+
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="rounded-xl bg-teal-700 px-6 py-3 font-semibold text-white disabled:opacity-60"
+                  >
+                    {saving ? 'Saving...' : 'Save Visit Record'}
+                  </button>
+                </form>
+              )}
+
+              <div className="mt-7">
+                <h3 className="font-bold">Previous Visits</h3>
+
+                {visits.length === 0 ? (
+                  <div className="mt-4 rounded-xl border border-dashed p-7 text-center text-sm text-slate-500">
+                    No visit records found for this patient.
+                  </div>
+                ) : (
+                  <div className="mt-4 space-y-4">
                     {visits.map((visit) => (
-                      <tr key={visit.visit_id} className="border-t border-slate-100">
-                        <td className="px-5 py-4 text-sm text-slate-600">
-                          {visit.created_at
-                            ? new Date(visit.created_at).toLocaleString()
-                            : '—'}
-                        </td>
-
-                        <td className="max-w-xs px-5 py-4 text-sm text-slate-700">
-                          {visit.symptoms || '—'}
-                        </td>
-
-                        <td className="px-5 py-4 text-xs leading-6 text-slate-600">
-                          <div>Temp: {visit.temperature ?? '—'} °C</div>
+                      <article key={visit.visit_id} className="rounded-xl border p-4 sm:p-5">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
                           <div>
-                            BP: {visit.systolic_bp ?? '—'}/
-                            {visit.diastolic_bp ?? '—'}
+                            <p className="text-xs text-slate-500">Visit ID</p>
+                            <p className="font-semibold">{visit.visit_id}</p>
                           </div>
-                          <div>Pulse: {visit.pulse ?? '—'} bpm</div>
-                          <div>SpO₂: {visit.spo2 ?? '—'}%</div>
-                          <div>Weight: {visit.weight ?? '—'} kg</div>
-                        </td>
 
-                        <td className="px-5 py-4">
-                          <span className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-bold ${statusStyles[visit.status] || 'border-slate-200 bg-slate-50 text-slate-600'}`}>
-                            {statusLabels[visit.status] || visit.status}
+                          <span className={`rounded-full px-3 py-1 text-xs font-bold ${statusStyle(visit.status || 'pending')}`}>
+                            {visit.status || 'pending'}
                           </span>
-                        </td>
+                        </div>
 
-                        <td className="px-5 py-4">
+                        <p className="mt-3 text-sm">
+                          <strong>Reported symptoms: </strong>
+                          {visit.symptoms || 'Not recorded'}
+                        </p>
+
+                        <div className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+                          {[
+                            ['Temperature', visit.temperature, '°C'],
+                            ['Blood pressure', visit.systolic_bp && visit.diastolic_bp ? `${visit.systolic_bp}/${visit.diastolic_bp}` : null, ''],
+                            ['Pulse', visit.pulse, ''],
+                            ['SpO₂', visit.spo2, '%'],
+                            ['Weight', visit.weight, 'kg'],
+                          ].map(([label, value, unit]) => (
+                            <div key={String(label)} className="rounded-lg bg-slate-50 p-3">
+                              <p className="text-xs text-slate-500">{label}</p>
+                              <p className="mt-1 font-semibold">
+                                {value ?? '—'}{value != null ? unit : ''}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                          <p className="text-xs text-slate-500">
+                            {visit.created_at
+                              ? new Date(visit.created_at).toLocaleString()
+                              : 'Date unavailable'}
+                          </p>
+
                           <select
-                            value={visit.status}
-                            onChange={(event) =>
-                              updateStatus(visit.visit_id, event.target.value)
-                            }
-                            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
                             aria-label={`Update status for visit ${visit.visit_id}`}
+                            value={visit.status || 'pending'}
+                            onChange={(event) =>
+                              void updateVisitStatus(visit.visit_id, event.target.value)
+                            }
+                            className="rounded-lg border bg-white px-3 py-2 text-sm"
                           >
                             <option value="pending">Pending</option>
-                            <option value="in_progress">In Progress</option>
+                            <option value="processing">Processing</option>
                             <option value="completed">Completed</option>
-                            <option value="referred">Referred</option>
                           </select>
-                        </td>
-                      </tr>
+                        </div>
+                      </article>
                     ))}
-                  </tbody>
-                </table>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        </>
-      )}
+            </section>
+          </>
+        )}
 
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-        <strong>Clinical review:</strong> This dashboard records patient information and observations. Clinical interpretation and care decisions must be made by qualified healthcare professionals.
+        <footer className="pb-4 text-center text-xs text-slate-400">
+          KiosksConnect · Local Staff Workspace · Demo records only
+        </footer>
       </div>
-    </section>
+    </main>
   )
 }
 
-export { StaffDashboard }
+export default StaffDashboard

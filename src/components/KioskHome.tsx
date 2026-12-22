@@ -1,293 +1,222 @@
 import { useState } from 'react'
+import { useLanguage } from '../i18n/LanguageContext'
+
+type KioskAction = 'new' | 'existing' | 'help'
 
 interface KioskHomeProps {
-  onSelect: (action: 'new' | 'existing' | 'help') => void
-}
-
-type Feature = 'awareness' | 'schemes' | 'nearby' | 'appointment'
-
-const content = {
-  en: {
-    welcome: 'Welcome to KiosksConnect',
-    subtitle: 'Connecting Community Healthcare to Digital Health Records.',
-    description: 'Your community healthcare assistance centre',
-    register: 'New Patient Registration',
-    existing: 'Existing Patient',
-    help: 'Get Assistance',
-    services: 'Healthcare Services',
-    awareness: 'Health Awareness',
-    awarenessDesc: 'Learn about preventive healthcare and healthy habits.',
-    schemes: 'Government Schemes',
-    schemesDesc: 'Explore public healthcare schemes and support.',
-    nearby: 'Nearby Healthcare',
-    nearbyDesc: 'Learn how to find hospitals and health centres.',
-    appointment: 'Appointment Support',
-    appointmentDesc: 'Get guidance on requesting a healthcare appointment.',
-    back: 'Back to Home',
-    readMore: 'Explore',
-    awarenessTitle: 'Health Awareness',
-    awarenessText: [
-      'Maintain regular hand hygiene.',
-      'Drink safe and clean drinking water.',
-      'Eat a balanced diet with fruits and vegetables.',
-      'Keep vaccinations up to date.',
-      'Seek professional healthcare advice when unwell.',
-    ],
-    schemesTitle: 'Government Healthcare Schemes',
-    schemesText: [
-      'Ayushman Bharat PM-JAY: Eligible families may receive cashless hospitalisation benefits.',
-      'Janani Suraksha Yojana: Supports eligible mothers accessing institutional delivery services.',
-      'Pradhan Mantri Surakshit Matritva Abhiyan: Provides antenatal care services.',
-      'Eligibility and benefits depend on the applicable scheme rules.',
-    ],
-    nearbyTitle: 'Finding Nearby Healthcare',
-    nearbyText: [
-      'Contact your nearest ASHA worker for local healthcare guidance.',
-      'Ask about your nearest Primary Health Centre (PHC).',
-      'Community Health Centres (CHCs) provide additional healthcare services.',
-      'For emergencies, contact local emergency services.',
-    ],
-    appointmentTitle: 'Appointment Support',
-    appointmentText: [
-      'Keep your basic patient information ready.',
-      'Contact the healthcare facility to ask about available appointments.',
-      'Carry previous medical records and prescriptions when visiting.',
-      'Follow the instructions provided by qualified healthcare staff.',
-    ],
-    disclaimer: 'This kiosk provides general information and assistance. It does not replace professional medical consultation or emergency care.',
-  },
-  hi: {
-    welcome: 'KiosksConnect में आपका स्वागत है',
-    subtitle: 'सामुदायिक स्वास्थ्य सेवाओं को डिजिटल स्वास्थ्य रिकॉर्ड से जोड़ना।',
-    description: 'आपका सामुदायिक स्वास्थ्य सहायता केंद्र',
-    register: 'नया मरीज पंजीकरण',
-    existing: 'मौजूदा मरीज',
-    help: 'सहायता प्राप्त करें',
-    services: 'स्वास्थ्य सेवाएँ',
-    awareness: 'स्वास्थ्य जागरूकता',
-    awarenessDesc: 'स्वस्थ आदतों और बचाव संबंधी जानकारी प्राप्त करें।',
-    schemes: 'सरकारी योजनाएँ',
-    schemesDesc: 'सरकारी स्वास्थ्य योजनाओं की जानकारी प्राप्त करें।',
-    nearby: 'नजदीकी स्वास्थ्य केंद्र',
-    nearbyDesc: 'अस्पताल और स्वास्थ्य केंद्र खोजने की जानकारी।',
-    appointment: 'अपॉइंटमेंट सहायता',
-    appointmentDesc: 'स्वास्थ्य केंद्र में अपॉइंटमेंट लेने की जानकारी।',
-    back: 'होम पर वापस जाएँ',
-    readMore: 'जानकारी देखें',
-    awarenessTitle: 'स्वास्थ्य जागरूकता',
-    awarenessText: [
-      'नियमित रूप से हाथ साफ रखें।',
-      'साफ और सुरक्षित पानी पिएँ।',
-      'फल और सब्जियों सहित संतुलित भोजन करें।',
-      'टीकाकरण समय पर करवाएँ।',
-      'बीमार होने पर स्वास्थ्य विशेषज्ञ से सलाह लें।',
-    ],
-    schemesTitle: 'सरकारी स्वास्थ्य योजनाएँ',
-    schemesText: [
-      'आयुष्मान भारत PM-JAY: पात्र परिवारों को अस्पताल में कैशलेस इलाज की सुविधा मिल सकती है।',
-      'जननी सुरक्षा योजना: पात्र माताओं को संस्थागत प्रसव के लिए सहायता।',
-      'प्रधानमंत्री सुरक्षित मातृत्व अभियान: गर्भवती महिलाओं के लिए प्रसवपूर्व जाँच सेवाएँ।',
-      'योजनाओं की पात्रता और लाभ संबंधित नियमों पर निर्भर करते हैं।',
-    ],
-    nearbyTitle: 'नजदीकी स्वास्थ्य केंद्र खोजें',
-    nearbyText: [
-      'स्थानीय स्वास्थ्य संबंधी जानकारी के लिए आशा कार्यकर्ता से संपर्क करें।',
-      'नजदीकी प्राथमिक स्वास्थ्य केंद्र (PHC) के बारे में पूछें।',
-      'सामुदायिक स्वास्थ्य केंद्र (CHC) अतिरिक्त स्वास्थ्य सेवाएँ प्रदान करते हैं।',
-      'आपातकाल में स्थानीय आपातकालीन सेवाओं से संपर्क करें।',
-    ],
-    appointmentTitle: 'अपॉइंटमेंट सहायता',
-    appointmentText: [
-      'अपनी बुनियादी मरीज जानकारी तैयार रखें।',
-      'अपॉइंटमेंट की उपलब्धता जानने के लिए स्वास्थ्य केंद्र से संपर्क करें।',
-      'पिछली मेडिकल रिपोर्ट और दवाइयों के पर्चे साथ रखें।',
-      'योग्य स्वास्थ्य कर्मचारियों के निर्देशों का पालन करें।',
-    ],
-    disclaimer: 'यह कियोस्क सामान्य जानकारी और सहायता प्रदान करता है। यह डॉक्टर की सलाह या आपातकालीन चिकित्सा सेवा का विकल्प नहीं है।',
-  },
+  onSelect: (action: KioskAction) => void
 }
 
 export function KioskHome({ onSelect }: KioskHomeProps) {
-  const [language, setLanguage] = useState<'en' | 'hi'>('en')
-  const [activeFeature, setActiveFeature] = useState<Feature | null>(null)
+  const { language, setLanguage } = useLanguage()
 
-  const t = content[language]
+  const [languageSelected, setLanguageSelected] = useState(
+    () => sessionStorage.getItem('kiosksconnect-language-choice') === 'true'
+  )
 
-  const features: {
-    id: Feature
-    title: string
-    description: string
-    icon: string
-  }[] = [
+  const isHindi = language === 'hi'
+
+  const speak = (text: string, lang: 'hi' | 'en' = language) => {
+    if (!('speechSynthesis' in window)) return
+
+    window.speechSynthesis.cancel()
+
+    const message = new SpeechSynthesisUtterance(text)
+    message.lang = lang === 'hi' ? 'hi-IN' : 'en-IN'
+    message.rate = 0.85
+    message.pitch = 1
+
+    window.speechSynthesis.speak(message)
+  }
+
+  const chooseLanguage = (lang: 'hi' | 'en') => {
+    setLanguage(lang)
+    sessionStorage.setItem('kiosksconnect-language-choice', 'true')
+    setLanguageSelected(true)
+  }
+
+  if (!languageSelected) {
+    return (
+      <div className="flex min-h-[65vh] flex-col items-center justify-center px-4 py-10 text-center">
+        <div className="mb-6 flex h-24 w-24 items-center justify-center rounded-full bg-emerald-50 text-6xl">
+          🏥
+        </div>
+
+        <h2 className="text-3xl font-extrabold text-slate-800">
+          Welcome!
+        </h2>
+
+        <h3 className="mt-3 text-xl font-bold text-slate-700">
+          Please select your language
+        </h3>
+
+        <p className="mt-2 text-slate-500">
+          कृपया अपनी भाषा चुनें
+        </p>
+
+        <div className="mt-8 grid w-full max-w-lg grid-cols-1 gap-5 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => chooseLanguage('hi')}
+            className="flex min-h-36 flex-col items-center justify-center gap-3 rounded-3xl border-2 border-emerald-200 bg-emerald-50 p-6 transition hover:bg-emerald-100 focus:ring-4 focus:ring-emerald-200"
+          >
+            <span className="text-4xl">🇮🇳</span>
+            <span className="text-3xl font-extrabold text-emerald-900">
+              हिंदी
+            </span>
+            <span className="text-sm text-emerald-800">
+              यहाँ दबाएँ
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => chooseLanguage('en')}
+            className="flex min-h-36 flex-col items-center justify-center gap-3 rounded-3xl border-2 border-blue-200 bg-blue-50 p-6 transition hover:bg-blue-100 focus:ring-4 focus:ring-blue-200"
+          >
+            <span className="text-4xl">🌐</span>
+            <span className="text-3xl font-extrabold text-blue-900">
+              English
+            </span>
+            <span className="text-sm text-blue-800">
+              Tap here
+            </span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() =>
+            speak(
+              'Please select your preferred language. Hindi ke liye Hindi chunein. For English, select English.',
+              'en'
+            )
+          }
+          className="mt-8 flex min-h-12 items-center gap-3 rounded-full bg-slate-100 px-6 py-3 font-semibold text-slate-700 hover:bg-slate-200"
+        >
+          🔊 Listen to Instructions
+        </button>
+      </div>
+    )
+  }
+
+  const actions = [
     {
-      id: 'awareness',
-      title: t.awareness,
-      description: t.awarenessDesc,
-      icon: '🩺',
+      id: 'new' as const,
+      icon: '👤',
+      title: isHindi ? 'नया पंजीकरण' : 'New Registration',
+      description: isHindi ? 'पहली बार आए हैं' : 'First time visiting?',
+      voice: isHindi ? 'नया पंजीकरण चुनें' : 'Choose new registration',
+      style: 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100',
     },
     {
-      id: 'schemes',
-      title: t.schemes,
-      description: t.schemesDesc,
-      icon: '🏛️',
+      id: 'existing' as const,
+      icon: '📋',
+      title: isHindi ? 'पुराना रिकॉर्ड' : 'Existing Record',
+      description: isHindi ? 'पहले पंजीकरण कराया है' : 'Already registered?',
+      voice: isHindi ? 'पुराना रिकॉर्ड देखने के लिए यहाँ दबाएँ' : 'Choose existing record',
+      style: 'border-blue-200 bg-blue-50 hover:bg-blue-100',
     },
     {
-      id: 'nearby',
-      title: t.nearby,
-      description: t.nearbyDesc,
-      icon: '🏥',
-    },
-    {
-      id: 'appointment',
-      title: t.appointment,
-      description: t.appointmentDesc,
-      icon: '📅',
+      id: 'help' as const,
+      icon: '🎤',
+      title: isHindi ? 'सहायता लें' : 'Get Assistance',
+      description: isHindi ? 'अपनी समस्या बताएं' : 'Speak to get help',
+      voice: isHindi ? 'सहायता पाने के लिए यहाँ दबाएँ' : 'Choose get assistance',
+      style: 'border-amber-200 bg-amber-50 hover:bg-amber-100',
     },
   ]
 
-  const featureContent = {
-    awareness: { title: t.awarenessTitle, items: t.awarenessText },
-    schemes: { title: t.schemesTitle, items: t.schemesText },
-    nearby: { title: t.nearbyTitle, items: t.nearbyText },
-    appointment: { title: t.appointmentTitle, items: t.appointmentText },
-  }
-
   return (
-    <main className="w-full space-y-8">
-      <section className="relative overflow-hidden rounded-3xl border border-(--color-border) bg-(--color-panel) p-6 shadow-sm sm:p-10">
-        <div className="relative z-10 max-w-3xl">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <span className="rounded-full bg-emerald-100 px-4 py-2 text-sm font-semibold text-emerald-800">
-              COMMUNITY HEALTHCARE
-            </span>
+    <div className="w-full space-y-6">
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => {
+            setLanguageSelected(false)
+            sessionStorage.removeItem('kiosksconnect-language-choice')
+          }}
+          className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700"
+        >
+          {isHindi ? '🌐 भाषा बदलें' : '🌐 Change Language'}
+        </button>
+      </div>
 
-            <button
-              type="button"
-              onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')}
-              className="rounded-xl border border-(--color-border) px-4 py-2 text-sm font-semibold text-(--color-text)"
-            >
-              {language === 'en' ? 'हिंदी' : 'English'}
-            </button>
-          </div>
-
-          <h1 className="text-3xl font-bold leading-tight text-(--color-text) sm:text-5xl">
-            {t.welcome}
-          </h1>
-
-          <p className="mt-4 text-lg text-(--color-muted)">
-            {t.subtitle}
-          </p>
-
-          <p className="mt-2 text-sm text-(--color-muted)">
-            {t.description}
-          </p>
-
-          <div className="mt-8 flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={() => onSelect('new')}
-              className="rounded-xl bg-emerald-600 px-6 py-3 font-semibold text-white transition hover:bg-emerald-700"
-            >
-              + {t.register}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onSelect('existing')}
-              className="rounded-xl border border-(--color-border) px-6 py-3 font-semibold text-(--color-text) transition hover:bg-(--color-bg)"
-            >
-              {t.existing}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onSelect('help')}
-              className="rounded-xl border border-(--color-border) px-6 py-3 font-semibold text-(--color-text) transition hover:bg-(--color-bg)"
-            >
-              {t.help}
-            </button>
-          </div>
+      <section className="rounded-3xl bg-gradient-to-br from-emerald-50 to-teal-50 px-5 py-9 text-center sm:px-10">
+        <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-white text-5xl shadow-sm">
+          🏥
         </div>
+
+        <h2 className="text-3xl font-extrabold text-slate-800">
+          {isHindi ? 'स्वास्थ्य केंद्र में आपका स्वागत है' : 'Welcome to KiosksConnect'}
+        </h2>
+
+        <p className="mx-auto mt-3 max-w-xl text-base leading-7 text-slate-600">
+          {isHindi
+            ? 'हम आपकी स्वास्थ्य सेवाओं तक पहुँचने में सहायता करेंगे।'
+            : 'We are here to help you access healthcare services.'}
+        </p>
+
+        <button
+          type="button"
+          onClick={() =>
+            speak(
+              isHindi
+                ? 'नमस्ते! कृपया नीचे दिए गए विकल्पों में से चुनें।'
+                : 'Welcome! Please choose one of the options below.'
+            )
+          }
+          className="mt-6 inline-flex min-h-14 items-center gap-3 rounded-full bg-emerald-700 px-7 py-3 font-bold text-white hover:bg-emerald-800"
+        >
+          🔊 {isHindi ? 'निर्देश सुनें' : 'Listen to Instructions'}
+        </button>
       </section>
 
       <section>
-        <div className="mb-5">
-          <h2 className="text-2xl font-bold text-(--color-text)">
-            {t.services}
-          </h2>
-          <p className="mt-1 text-sm text-(--color-muted)">
-            Information and assistance for your community.
-          </p>
-        </div>
+        <h3 className="mb-5 text-center text-xl font-bold text-slate-800">
+          {isHindi ? 'आप क्या करना चाहते हैं?' : 'What would you like to do?'}
+        </h3>
 
-        {activeFeature ? (
-          <div className="rounded-2xl border border-(--color-border) bg-(--color-panel) p-6 shadow-sm">
-            <button
-              type="button"
-              onClick={() => setActiveFeature(null)}
-              className="mb-6 rounded-lg border border-(--color-border) px-4 py-2 text-sm font-semibold text-(--color-text)"
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {actions.map((action) => (
+            <div
+              key={action.id}
+              className={`flex min-h-36 items-center gap-4 rounded-3xl border-2 p-5 shadow-sm ${action.style}`}
             >
-              ← {t.back}
-            </button>
-
-            <h3 className="mb-5 text-2xl font-bold text-(--color-text)">
-              {featureContent[activeFeature].title}
-            </h3>
-
-            <ul className="space-y-4">
-              {featureContent[activeFeature].items.map((item, index) => (
-                <li
-                  key={index}
-                  className="flex gap-3 rounded-xl bg-(--color-bg) p-4 text-(--color-text)"
-                >
-                  <span className="font-bold text-emerald-600">
-                    {index + 1}.
-                  </span>
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-
-            <p className="mt-6 text-sm text-(--color-muted)">
-              {t.disclaimer}
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            {features.map((feature) => (
               <button
-                key={feature.id}
                 type="button"
-                onClick={() => setActiveFeature(feature.id)}
-                className="group rounded-2xl border border-(--color-border) bg-(--color-panel) p-6 text-left shadow-sm transition hover:-translate-y-1 hover:border-emerald-500 hover:shadow-md"
+                onClick={() => onSelect(action.id)}
+                className="flex flex-1 items-center gap-4 text-left"
               >
-                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-3xl">
-                  {feature.icon}
-                </div>
+                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white text-4xl shadow-sm">
+                  {action.icon}
+                </span>
 
-                <h3 className="text-xl font-bold text-(--color-text)">
-                  {feature.title}
-                </h3>
-
-                <p className="mt-2 text-sm leading-6 text-(--color-muted)">
-                  {feature.description}
-                </p>
-
-                <span className="mt-5 inline-block font-semibold text-emerald-600">
-                  {t.readMore} →
+                <span>
+                  <span className="block text-xl font-extrabold text-slate-800">
+                    {action.title}
+                  </span>
+                  <span className="mt-2 block text-sm text-slate-600">
+                    {action.description}
+                  </span>
+                  <span className="mt-2 block text-sm font-bold text-emerald-800">
+                    {isHindi ? 'यहाँ दबाएँ →' : 'Tap here →'}
+                  </span>
                 </span>
               </button>
-            ))}
-          </div>
-        )}
-      </section>
 
-      <section className="rounded-2xl border border-(--color-border) bg-(--color-panel) p-5">
-        <p className="text-sm leading-6 text-(--color-muted)">
-          <strong className="text-(--color-text)">Important: </strong>
-          {t.disclaimer}
-        </p>
+              <button
+                type="button"
+                onClick={() => speak(action.voice)}
+                aria-label={isHindi ? 'निर्देश सुनें' : 'Hear instructions'}
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-2xl shadow-sm"
+              >
+                🔊
+              </button>
+            </div>
+          ))}
+        </div>
       </section>
-    </main>
+    </div>
   )
 }

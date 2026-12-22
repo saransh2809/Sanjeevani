@@ -27,3 +27,28 @@ body,
 body {
   min-width: 320px;
 }
+/* Accessibility font sizes */
+html[data-font-size="large"] {
+  font-size: 18px;
+}
+
+html[data-font-size="extra-large"] {
+  font-size: 20px;
+}
+
+/* High contrast accessibility */
+html[data-high-contrast="true"] {
+  --color-text: #000000;
+  --color-muted: #222222;
+  --color-bg: #ffffff;
+  --color-panel: #ffffff;
+  --color-border: #000000;
+}
+
+html[data-theme="dark"][data-high-contrast="true"] {
+  --color-text: #ffffff;
+  --color-muted: #eeeeee;
+  --color-bg: #000000;
+  --color-panel: #111111;
+  --color-border: #ffffff;
+}
