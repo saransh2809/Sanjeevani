@@ -1,0 +1,360 @@
+/* =================================
+   KIOSKSCONNECT THEME SYSTEM
+================================= */
+
+:root {
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+
+  --primary: #047857;
+  --primary-dark: #065f46;
+  --primary-light: #d1fae5;
+  --accent: #0d9488;
+
+  --page-bg: #f1f7f5;
+  --surface: #ffffff;
+  --surface-secondary: #f8faf9;
+
+  --text: #172b25;
+  --text-muted: #64748b;
+
+  --border: #dce8e3;
+
+  --success: #15803d;
+  --warning: #d97706;
+  --danger: #dc2626;
+
+  --shadow: 0 4px 20px rgba(15, 60, 45, 0.07);
+
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --primary: #34d399;
+  --primary-dark: #10b981;
+  --primary-light: #123d32;
+  --accent: #2dd4bf;
+
+  --page-bg: #101a18;
+  --surface: #192522;
+  --surface-secondary: #22312d;
+
+  --text: #e6f2ed;
+  --text-muted: #a3b8af;
+
+  --border: #344740;
+
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+
+  --shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+}
+
+/* =================================
+   GLOBAL STYLES
+================================= */
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--page-bg);
+  color: var(--text);
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+/* =================================
+   MAIN APPLICATION
+================================= */
+
+.app-container {
+  min-height: 100vh;
+  background: var(--page-bg);
+  color: var(--text);
+}
+
+.app-main {
+  width: min(1440px, 100%);
+  margin: auto;
+  padding: 24px;
+}
+
+/* =================================
+   HEADER
+================================= */
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  min-height: 76px;
+  padding: 12px 28px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+.brand-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-icon {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--primary-light);
+  color: var(--primary);
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.brand-section h1 {
+  margin: 0;
+  color: var(--primary);
+  font-size: 21px;
+  font-weight: 800;
+}
+
+.brand-section p {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* =================================
+   NAVIGATION BUTTONS
+================================= */
+
+.nav-button,
+.theme-toggle {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 16px;
+  background: var(--surface-secondary);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.nav-button:hover,
+.theme-toggle:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.nav-button.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.theme-toggle {
+  background: var(--primary-light);
+  border-color: transparent;
+  color: var(--primary);
+  font-weight: 700;
+}
+
+/* =================================
+   CONTENT CARDS
+================================= */
+
+.card,
+.dashboard-card,
+.emr-card {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+
+/* =================================
+   FORMS
+================================= */
+
+input,
+select,
+textarea {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* =================================
+   BUTTONS
+================================= */
+
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* =================================
+   TABLES
+================================= */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--text);
+}
+
+th,
+td {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+th {
+  background: var(--surface-secondary);
+  color: var(--text);
+}
+
+/* =================================
+   FOOTER
+================================= */
+
+.app-footer {
+  padding: 22px;
+  text-align: center;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.app-footer p {
+  margin: 0;
+}
+
+/* =================================
+   SCROLLBAR
+================================= */
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--page-bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 10px;
+}
+
+/* =================================
+   RESPONSIVE DESIGN
+================================= */
+
+@media (max-width: 768px) {
+  .app-header {
+    position: relative;
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 16px;
+  }
+
+  .header-actions {
+    width: 100%;
+  }
+
+  .nav-button,
+  .theme-toggle {
+    flex: 1;
+  }
+
+  .app-main {
+    padding: 14px;
+  }
+
+  .brand-section h1 {
+    font-size: 19px;
+  }
+}
+
+@media (max-width: 420px) {
+  .header-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .theme-toggle {
+    grid-column: 1 / -1;
+  }
+}
+
+/* =================================
+   REDUCED MOTION ACCESSIBILITY
+================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
