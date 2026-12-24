@@ -21,16 +21,12 @@ interface PatientData {
 }
 
 function getErrorMessage(data: unknown, fallback: string): string {
-  if (!data || typeof data !== 'object') {
-    return fallback
-  }
+  if (!data || typeof data !== 'object') return fallback
 
   const response = data as Record<string, unknown>
   const detail = response.detail ?? response.message ?? response.error
 
-  if (typeof detail === 'string') {
-    return detail
-  }
+  if (typeof detail === 'string') return detail
 
   if (Array.isArray(detail)) {
     const messages = detail
@@ -46,21 +42,13 @@ function getErrorMessage(data: unknown, fallback: string): string {
       })
       .filter((item): item is string => item !== null)
 
-    if (messages.length > 0) {
-      return messages.join('. ')
-    }
+    if (messages.length > 0) return messages.join('. ')
   }
 
   if (detail && typeof detail === 'object') {
     const error = detail as Record<string, unknown>
-
-    if (typeof error.message === 'string') {
-      return error.message
-    }
-
-    if (typeof error.msg === 'string') {
-      return error.msg
-    }
+    if (typeof error.message === 'string') return error.message
+    if (typeof error.msg === 'string') return error.msg
   }
 
   return fallback
@@ -106,7 +94,6 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
       ...previous,
       [field]: value,
     }))
-
     setError('')
   }
 
@@ -131,20 +118,20 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
 
     const age = Number(form.age)
 
-    if (!Number.isInteger(age) || age < 0 || age > 120) {
+    if (!Number.isInteger(age) || age < 1 || age > 120) {
       setError(
         isHindi
-          ? 'कृपया सही उम्र दर्ज करें।'
-          : 'Please enter a valid age.'
+          ? 'कृपया 1 से 120 के बीच सही उम्र दर्ज करें।'
+          : 'Please enter a valid age between 1 and 120.'
       )
       return
     }
 
-    if (!/^[0-9]{10}$/.test(form.mobile)) {
+    if (!/^[6-9][0-9]{9}$/.test(form.mobile)) {
       setError(
         isHindi
-          ? 'कृपया 10 अंकों का मोबाइल नंबर दर्ज करें।'
-          : 'Please enter a valid 10-digit mobile number.'
+          ? 'कृपया 6 से 9 से शुरू होने वाला 10 अंकों का मोबाइल नंबर दर्ज करें।'
+          : 'Please enter a valid 10-digit mobile number starting with 6–9.'
       )
       return
     }
@@ -160,7 +147,7 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
         body: JSON.stringify({
           name: form.name.trim(),
           age,
-          gender: form.gender,
+          gender: form.gender.toLowerCase(),
           mobile: form.mobile,
           village: form.village.trim(),
         }),
@@ -267,17 +254,17 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
 
   const genderOptions = [
     {
-      value: 'Male',
+      value: 'male',
       label: isHindi ? 'पुरुष' : 'Male',
       icon: '👨',
     },
     {
-      value: 'Female',
+      value: 'female',
       label: isHindi ? 'महिला' : 'Female',
       icon: '👩',
     },
     {
-      value: 'Other',
+      value: 'other',
       label: isHindi ? 'अन्य' : 'Other',
       icon: '👤',
     },
@@ -315,11 +302,10 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
             type="button"
             onClick={() => {
               stopSpeaking()
-
               onSubmit({
                 name: form.name.trim(),
                 age: Number(form.age),
-                gender: form.gender,
+                gender: form.gender.toLowerCase(),
                 mobile: form.mobile,
                 village: form.village.trim(),
               })
@@ -335,8 +321,6 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5">
-
-      {/* Navigation and voice assistance */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
@@ -359,10 +343,7 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
         </button>
       </div>
 
-      {/* Registration card */}
       <div className="overflow-hidden rounded-3xl border border-(--color-border) bg-(--color-panel) shadow-lg">
-
-        {/* Form heading */}
         <div className="border-b border-(--color-border) px-5 py-7 text-center sm:px-9 sm:py-9">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-(--color-accent)/10 text-3xl">
             📝
@@ -388,9 +369,7 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
           </div>
         </div>
 
-        {/* Form fields */}
         <form onSubmit={handleSubmit} className="space-y-7 p-5 sm:p-9">
-
           <div className="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2">
             {fields.map((field) => (
               <div
@@ -421,7 +400,7 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
                   }}
                   placeholder={field.placeholder}
                   required
-                  min={field.id === 'age' ? 0 : undefined}
+                  min={field.id === 'age' ? 1 : undefined}
                   max={field.id === 'age' ? 120 : undefined}
                   maxLength={field.id === 'mobile' ? 10 : undefined}
                   inputMode={
@@ -450,7 +429,6 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
             ))}
           </div>
 
-          {/* Gender selection */}
           <fieldset>
             <legend className="mb-3 text-sm font-bold text-(--color-text)">
               {isHindi ? 'लिंग चुनें' : 'Select Gender'}
@@ -492,7 +470,6 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
             </div>
           </fieldset>
 
-          {/* Error message */}
           {error && (
             <div
               role="alert"
@@ -505,7 +482,6 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
             </div>
           )}
 
-          {/* Submit */}
           <div className="border-t border-(--color-border) pt-6">
             <button
               type="submit"
@@ -535,7 +511,6 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
         </form>
       </div>
 
-      {/* Privacy reassurance */}
       <div className="flex items-start gap-3 rounded-2xl border border-(--color-border) bg-(--color-panel) px-4 py-4">
         <span className="text-xl" aria-hidden="true">
           🔒
