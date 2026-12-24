@@ -3,7 +3,7 @@ import sqlite3
 from pathlib import Path
 from datetime import datetime as DateTime, timezone as UTC
 from uuid import uuid4 as generate_uuid
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 
 DATABASE_PATH = Path(__file__).resolve().parent / "sanjeevani.db"
@@ -14,6 +14,10 @@ def get_connection() -> sqlite3.Connection:
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
+
+
+def _now() -> str:
+    return DateTime.now(UTC.utc).isoformat()
 
 
 def initialize_sync_queue() -> None:
@@ -29,11 +33,99 @@ def initialize_sync_queue() -> None:
                 status TEXT NOT NULL DEFAULT 'pending',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
-                error_message TEXT
+                error_message TEXT,
+                retry_count INTEGER NOT NULL DEFAULT 0
             )
         """)
 
-        # Automatically queue every newly registered patient.
+        columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(emr_sync_queue)"
+            ).fetchall()
+        }
+
+        if "retry_count" not in columns:
+            connection.execute("""
+                ALTER TABLE emr_sync_queue
+                ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0
+            """)
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS emr_sync_audit (
+                audit_id TEXT PRIMARY KEY,
+                queue_id TEXT NOT NULL,
+                previous_status TEXT,
+                new_status TEXT NOT NULL,
+                action TEXT NOT NULL,
+                error_message TEXT,
+                changed_at TEXT NOT NULL,
+                FOREIGN KEY (queue_id)
+                    REFERENCES emr_sync_queue(queue_id)
+                    ON DELETE CASCADE
+            )
+        """)
+
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS idx_emr_queue_status
+            ON emr_sync_queue(status)
+        """)
+
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS idx_emr_audit_queue
+            ON emr_sync_audit(queue_id, changed_at)
+        """)
+
+        # Automatically audit newly created queue records.
+        connection.execute("""
+            CREATE TRIGGER IF NOT EXISTS audit_new_emr_queue_record
+            AFTER INSERT ON emr_sync_queue
+            BEGIN
+                INSERT INTO emr_sync_audit (
+                    audit_id,
+                    queue_id,
+                    previous_status,
+                    new_status,
+                    action,
+                    changed_at
+                )
+                VALUES (
+                    lower(hex(randomblob(16))),
+                    NEW.queue_id,
+                    NULL,
+                    NEW.status,
+                    'record_created',
+                    NEW.created_at
+                );
+            END;
+        """)
+
+        # Import initial audit history for older queue records.
+        connection.execute("""
+            INSERT INTO emr_sync_audit (
+                audit_id,
+                queue_id,
+                previous_status,
+                new_status,
+                action,
+                changed_at
+            )
+            SELECT
+                lower(hex(randomblob(16))),
+                q.queue_id,
+                NULL,
+                q.status,
+                'existing_record_imported',
+                q.created_at
+            FROM emr_sync_queue q
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM emr_sync_audit a
+                WHERE a.queue_id = q.queue_id
+            )
+        """)
+
+        # Automatically queue newly registered patients.
         connection.execute("""
             CREATE TRIGGER IF NOT EXISTS queue_new_patient
             AFTER INSERT ON patients
@@ -66,7 +158,7 @@ def initialize_sync_queue() -> None:
             END;
         """)
 
-        # Automatically queue every newly registered visit.
+        # Automatically queue newly registered visits.
         connection.execute("""
             CREATE TRIGGER IF NOT EXISTS queue_new_visit
             AFTER INSERT ON visits
@@ -119,12 +211,66 @@ def enqueue_record(
     if entity_type not in ("patient", "visit"):
         raise ValueError("Entity type must be patient or visit.")
 
-    queue_id = str(generate_uuid())
-    now = DateTime.now(UTC.utc).isoformat()
+    if not isinstance(entity_id, str) or not entity_id.strip():
+        raise ValueError("Entity ID cannot be empty.")
+
+    if not isinstance(payload, dict):
+        raise ValueError("Payload must be a dictionary.")
+
+    entity_id = entity_id.strip()
+
+    try:
+        serialized_payload = json_lib.dumps(payload)
+    except (TypeError, ValueError) as error:
+        raise ValueError(
+            "Payload must contain JSON-serializable values."
+        ) from error
 
     connection = get_connection()
 
     try:
+        # Serialize the check-and-insert operation to avoid race duplicates.
+        connection.execute("BEGIN IMMEDIATE")
+
+        existing = connection.execute(
+            """
+            SELECT
+                queue_id,
+                entity_type,
+                entity_id,
+                status,
+                retry_count,
+                created_at
+            FROM emr_sync_queue
+            WHERE entity_type = ?
+              AND entity_id = ?
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            (entity_type, entity_id),
+        ).fetchone()
+
+        if existing is not None:
+            connection.commit()
+
+            return {
+                "success": True,
+                "already_queued": True,
+                "queue_id": existing["queue_id"],
+                "entity_type": existing["entity_type"],
+                "entity_id": existing["entity_id"],
+                "status": existing["status"],
+                "retry_count": existing["retry_count"],
+                "created_at": existing["created_at"],
+                "message": (
+                    "This record already exists in the EMR "
+                    "synchronization queue. Existing record returned."
+                ),
+            }
+
+        queue_id = str(generate_uuid())
+        now = _now()
+
         connection.execute(
             """
             INSERT INTO emr_sync_queue (
@@ -134,15 +280,16 @@ def enqueue_record(
                 payload,
                 status,
                 created_at,
-                updated_at
+                updated_at,
+                retry_count
             )
-            VALUES (?, ?, ?, ?, 'pending', ?, ?)
+            VALUES (?, ?, ?, ?, 'pending', ?, ?, 0)
             """,
             (
                 queue_id,
                 entity_type,
                 entity_id,
-                json_lib.dumps(payload),
+                serialized_payload,
                 now,
                 now,
             ),
@@ -150,38 +297,226 @@ def enqueue_record(
 
         connection.commit()
 
+        return {
+            "success": True,
+            "already_queued": False,
+            "queue_id": queue_id,
+            "entity_type": entity_type,
+            "entity_id": entity_id,
+            "status": "pending",
+            "retry_count": 0,
+            "created_at": now,
+            "message": (
+                "Record added to the EMR synchronization queue."
+            ),
+        }
+
+    except Exception:
+        connection.rollback()
+        raise
+
     finally:
         connection.close()
-
-    return {
-        "queue_id": queue_id,
-        "entity_type": entity_type,
-        "entity_id": entity_id,
-        "status": "pending",
-        "message": "Record added to the EMR synchronization queue.",
-    }
 
 
 def get_sync_queue() -> List[Dict[str, Any]]:
     connection = get_connection()
 
     try:
-        rows = connection.execute(
-            """
+        rows = connection.execute("""
             SELECT *
             FROM emr_sync_queue
             ORDER BY created_at DESC
-            """
-        ).fetchall()
+        """).fetchall()
 
         records = []
 
         for row in rows:
             record = dict(row)
-            record["payload"] = json_lib.loads(record["payload"])
+
+            try:
+                record["payload"] = json_lib.loads(record["payload"])
+            except (ValueError, TypeError):
+                record["payload"] = {}
+
             records.append(record)
 
         return records
+
+    finally:
+        connection.close()
+
+
+def get_sync_record(queue_id: str) -> Optional[Dict[str, Any]]:
+    connection = get_connection()
+
+    try:
+        row = connection.execute(
+            """
+            SELECT *
+            FROM emr_sync_queue
+            WHERE queue_id = ?
+            """,
+            (queue_id,),
+        ).fetchone()
+
+        if row is None:
+            return None
+
+        record = dict(row)
+
+        try:
+            record["payload"] = json_lib.loads(record["payload"])
+        except (ValueError, TypeError):
+            record["payload"] = {}
+
+        return record
+
+    finally:
+        connection.close()
+
+
+def get_sync_history(queue_id: str) -> List[Dict[str, Any]]:
+    connection = get_connection()
+
+    try:
+        rows = connection.execute(
+            """
+            SELECT
+                audit_id,
+                queue_id,
+                previous_status,
+                new_status,
+                action,
+                error_message,
+                changed_at
+            FROM emr_sync_audit
+            WHERE queue_id = ?
+            ORDER BY changed_at ASC, rowid ASC
+            """,
+            (queue_id,),
+        ).fetchall()
+
+        return [dict(row) for row in rows]
+
+    finally:
+        connection.close()
+
+
+def update_sync_status(
+    queue_id: str,
+    expected_status: str,
+    new_status: str,
+    error_message: Optional[str] = None,
+) -> Dict[str, Any]:
+
+    allowed_transitions = {
+        "pending": {"processing"},
+        "processing": {"failed"},
+        "failed": {"pending"},
+    }
+
+    if new_status not in allowed_transitions.get(expected_status, set()):
+        raise ValueError(
+            f"Invalid status transition: {expected_status} to {new_status}."
+        )
+
+    if error_message is not None:
+        error_message = str(error_message).strip() or None
+
+    now = _now()
+    connection = get_connection()
+
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+
+        record = connection.execute(
+            """
+            SELECT status, retry_count
+            FROM emr_sync_queue
+            WHERE queue_id = ?
+            """,
+            (queue_id,),
+        ).fetchone()
+
+        if record is None:
+            raise ValueError("Queue record not found.")
+
+        if record["status"] != expected_status:
+            raise ValueError(
+                f"Cannot change record from "
+                f"{record['status']} to {new_status}."
+            )
+
+        retry_count = record["retry_count"]
+
+        if expected_status == "failed" and new_status == "pending":
+            retry_count += 1
+
+        connection.execute(
+            """
+            UPDATE emr_sync_queue
+            SET status = ?,
+                error_message = ?,
+                updated_at = ?,
+                retry_count = ?
+            WHERE queue_id = ?
+              AND status = ?
+            """,
+            (
+                new_status,
+                error_message,
+                now,
+                retry_count,
+                queue_id,
+                expected_status,
+            ),
+        )
+
+        action = {
+            "processing": "processing_started",
+            "failed": "processing_failed",
+            "pending": "retry_requested",
+        }[new_status]
+
+        connection.execute(
+            """
+            INSERT INTO emr_sync_audit (
+                audit_id,
+                queue_id,
+                previous_status,
+                new_status,
+                action,
+                error_message,
+                changed_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(generate_uuid()),
+                queue_id,
+                expected_status,
+                new_status,
+                action,
+                error_message,
+                now,
+            ),
+        )
+
+        connection.commit()
+
+        return {
+            "success": True,
+            "queue_id": queue_id,
+            "previous_status": expected_status,
+            "status": new_status,
+            "retry_count": retry_count,
+            "updated_at": now,
+        }
+
+    except Exception:
+        connection.rollback()
+        raise
 
     finally:
         connection.close()

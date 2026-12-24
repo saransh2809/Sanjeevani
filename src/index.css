@@ -42,7 +42,6 @@ button {
   cursor: pointer;
 }
 
-/* Accessibility font sizes */
 html[data-font-size="large"] {
   font-size: 18px;
 }
@@ -51,7 +50,6 @@ html[data-font-size="extra-large"] {
   font-size: 20px;
 }
 
-/* High contrast accessibility */
 html[data-high-contrast="true"] {
   --color-text: #000000;
   --color-muted: #222222;
@@ -70,117 +68,135 @@ html[data-theme="dark"][data-high-contrast="true"] {
   --color-border: #ffffff;
 }
 
-/* =================================
-   GLOBAL DARK MODE OVERRIDES
-================================= */
-
-[data-theme="dark"] {
+/* GLOBAL DARK MODE */
+html[data-theme="dark"] {
   color-scheme: dark;
 }
 
-/* Common white and light backgrounds */
-[data-theme="dark"] .bg-white,
-[data-theme="dark"] .bg-slate-50,
-[data-theme="dark"] .bg-gray-50,
-[data-theme="dark"] .bg-gray-100,
-[data-theme="dark"] .bg-slate-100,
-[data-theme="dark"] .bg-gray-200 {
+/* General light backgrounds */
+html[data-theme="dark"] .bg-white,
+html[data-theme="dark"] .bg-slate-50,
+html[data-theme="dark"] .bg-slate-100,
+html[data-theme="dark"] .bg-slate-200,
+html[data-theme="dark"] .bg-gray-50,
+html[data-theme="dark"] .bg-gray-100,
+html[data-theme="dark"] .bg-gray-200 {
   background-color: var(--color-panel) !important;
 }
 
-/* Secondary surfaces */
-[data-theme="dark"] .bg-slate-100,
-[data-theme="dark"] .bg-slate-200,
-[data-theme="dark"] .bg-gray-100 {
-  background-color: var(--color-surface) !important;
+/* Pastel kiosk cards */
+html[data-theme="dark"] .bg-emerald-50,
+html[data-theme="dark"] .bg-emerald-100,
+html[data-theme="dark"] .bg-teal-50,
+html[data-theme="dark"] .bg-blue-50,
+html[data-theme="dark"] .bg-blue-100,
+html[data-theme="dark"] .bg-amber-50,
+html[data-theme="dark"] .bg-amber-100,
+html[data-theme="dark"] .bg-green-50,
+html[data-theme="dark"] .bg-indigo-50 {
+  background-color: #263b3d !important;
 }
 
-/* Text colours */
-[data-theme="dark"] .text-slate-900,
-[data-theme="dark"] .text-slate-800,
-[data-theme="dark"] .text-gray-900,
-[data-theme="dark"] .text-gray-800,
-[data-theme="dark"] .text-gray-700,
-[data-theme="dark"] .text-slate-700 {
-  color: var(--color-text) !important;
+/* Gradient welcome panel */
+html[data-theme="dark"] .bg-gradient-to-br {
+  background-image: none !important;
+  background-color: #263b3d !important;
 }
 
-[data-theme="dark"] .text-slate-500,
-[data-theme="dark"] .text-slate-600,
-[data-theme="dark"] .text-gray-500,
-[data-theme="dark"] .text-gray-600 {
-  color: var(--color-muted) !important;
+/* Make kiosk text readable */
+html[data-theme="dark"] .text-slate-900,
+html[data-theme="dark"] .text-slate-800,
+html[data-theme="dark"] .text-slate-700,
+html[data-theme="dark"] .text-gray-900,
+html[data-theme="dark"] .text-gray-800,
+html[data-theme="dark"] .text-gray-700,
+html[data-theme="dark"] .text-emerald-900,
+html[data-theme="dark"] .text-emerald-800,
+html[data-theme="dark"] .text-blue-900,
+html[data-theme="dark"] .text-blue-800,
+html[data-theme="dark"] .text-amber-900 {
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .text-slate-500,
+html[data-theme="dark"] .text-slate-600,
+html[data-theme="dark"] .text-gray-500,
+html[data-theme="dark"] .text-gray-600 {
+  color: #bdcbd1 !important;
 }
 
 /* Borders */
-[data-theme="dark"] .border-slate-100,
-[data-theme="dark"] .border-slate-200,
-[data-theme="dark"] .border-gray-100,
-[data-theme="dark"] .border-gray-200,
-[data-theme="dark"] .border-gray-300 {
-  border-color: var(--color-border) !important;
+html[data-theme="dark"] .border-slate-100,
+html[data-theme="dark"] .border-slate-200,
+html[data-theme="dark"] .border-gray-100,
+html[data-theme="dark"] .border-gray-200,
+html[data-theme="dark"] .border-gray-300,
+html[data-theme="dark"] .border-emerald-200,
+html[data-theme="dark"] .border-blue-200,
+html[data-theme="dark"] .border-amber-200 {
+  border-color: #496168 !important;
 }
 
 /* Form elements */
-[data-theme="dark"] input,
-[data-theme="dark"] select,
-[data-theme="dark"] textarea {
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
   background-color: var(--color-surface);
   color: var(--color-text);
   border-color: var(--color-border);
 }
 
-[data-theme="dark"] input::placeholder,
-[data-theme="dark"] textarea::placeholder {
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder {
   color: var(--color-muted);
 }
 
 /* Tables */
-[data-theme="dark"] table {
+html[data-theme="dark"] table {
   color: var(--color-text);
 }
 
-[data-theme="dark"] th,
-[data-theme="dark"] td {
+html[data-theme="dark"] th,
+html[data-theme="dark"] td {
   border-color: var(--color-border);
 }
 
-[data-theme="dark"] th {
+html[data-theme="dark"] th {
   background-color: var(--color-surface);
 }
 
-/* Cards and panels */
-[data-theme="dark"] .rounded-xl,
-[data-theme="dark"] .rounded-2xl {
+/* Cards */
+html[data-theme="dark"] .rounded-xl,
+html[data-theme="dark"] .rounded-2xl,
+html[data-theme="dark"] .rounded-3xl {
   transition: background-color 0.25s ease, border-color 0.25s ease;
 }
 
 /* Links */
-[data-theme="dark"] a {
+html[data-theme="dark"] a {
   color: var(--color-accent);
 }
 
 /* Selection */
-[data-theme="dark"] ::selection {
+html[data-theme="dark"] ::selection {
   background: var(--color-accent);
   color: #101a20;
 }
 
 /* Scrollbar */
-[data-theme="dark"] ::-webkit-scrollbar {
+html[data-theme="dark"] ::-webkit-scrollbar {
   width: 8px;
 }
 
-[data-theme="dark"] ::-webkit-scrollbar-track {
+html[data-theme="dark"] ::-webkit-scrollbar-track {
   background: var(--color-bg);
 }
 
-[data-theme="dark"] ::-webkit-scrollbar-thumb {
+html[data-theme="dark"] ::-webkit-scrollbar-thumb {
   background: var(--color-border);
   border-radius: 8px;
 }
 
-/* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -188,4 +204,25 @@ html[data-theme="dark"][data-high-contrast="true"] {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+}
+/* FIX: Keep the main navigation clickable above page overlays */
+header.sticky {
+  position: sticky !important;
+  top: 0;
+  z-index: 99999 !important;
+  pointer-events: auto !important;
+  isolation: isolate;
+}
+
+header.sticky nav {
+  position: relative;
+  z-index: 100000;
+  pointer-events: auto !important;
+}
+
+header.sticky nav button {
+  position: relative;
+  z-index: 100001;
+  pointer-events: auto !important;
+  cursor: pointer;
 }

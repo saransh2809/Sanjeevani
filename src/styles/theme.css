@@ -1,30 +1,39 @@
 :root {
   color-scheme: light;
 
-  --color-bg: #f4f7f8;
-  --color-panel: #fcfdfd;
-  --color-surface: #eef4f6;
-  --color-accent: #4d7a80;
-  --color-accent-strong: #396269;
-  --color-text: #23313b;
-  --color-muted: #6a7985;
-  --color-border: #dfe7eb;
-  --shadow-soft: 0 20px 45px rgba(35, 49, 59, 0.08);
+  --color-bg: #f2f6f7;
+  --color-panel: #ffffff;
+  --color-surface: #eaf1f3;
+
+  --color-accent: #397c80;
+  --color-accent-strong: #28666b;
+
+  --color-text: #20343b;
+  --color-muted: #687d85;
+  --color-border: #d8e3e6;
+
+  --shadow-soft: 0 16px 40px rgba(27, 55, 62, 0.08);
 }
 
-/* DARK THEME */
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --color-bg: #101a20;
-  --color-panel: #19272e;
-  --color-surface: #22343c;
-  --color-accent: #75b9bd;
-  --color-accent-strong: #91d0d1;
-  --color-text: #e8f0f2;
-  --color-muted: #a5b7bd;
-  --color-border: #344951;
-  --shadow-soft: 0 20px 45px rgba(0, 0, 0, 0.25);
+  /* Main backgrounds */
+  --color-bg: #101b22;
+  --color-panel: #192831;
+  --color-surface: #223640;
+
+  /* Healthcare teal accent */
+  --color-accent: #72c3bd;
+  --color-accent-strong: #91d6ce;
+
+  /* Text */
+  --color-text: #e7f0f2;
+  --color-muted: #a2b5bd;
+  --color-border: #344b55;
+
+  /* Shadows */
+  --shadow-soft: 0 18px 45px rgba(0, 0, 0, 0.28);
 }
 
 html,
@@ -38,4 +47,46 @@ body {
   transition:
     background-color 0.25s ease,
     color 0.25s ease;
+}
+
+/* Smooth theme transitions */
+* {
+  transition-property: background-color, border-color, color;
+  transition-duration: 0.2s;
+  transition-timing-function: ease;
+}
+
+/* Dark theme: replace hardcoded white component surfaces */
+[data-theme='dark'] [class*='bg-white'] {
+  background-color: var(--color-panel) !important;
+  color: var(--color-text);
+}
+
+/* Dark theme: replace the light chat background gradient */
+[data-theme='dark'] [class*='rgba(244,248,249'] {
+  background: linear-gradient(
+    180deg,
+    #192831 0%,
+    #15232b 100%
+  ) !important;
+}
+
+/* Dark theme: readable form controls */
+[data-theme='dark'] input,
+[data-theme='dark'] textarea,
+[data-theme='dark'] select {
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+
+[data-theme='dark'] input::placeholder,
+[data-theme='dark'] textarea::placeholder {
+  color: var(--color-muted);
+}
+
+/* Focus visibility */
+:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 3px;
 }

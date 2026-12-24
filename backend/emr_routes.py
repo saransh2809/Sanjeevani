@@ -1,18 +1,24 @@
 from typing import Any, Dict, Literal
 from collections import Counter
-from datetime import datetime, timezone
 
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, HTTPException
 
 from backend.emr_adapter import emr_adapter
+
 from backend.emr_sync import (
     enqueue_record,
     get_sync_queue,
-    get_connection,
+    get_sync_record,
+    get_sync_history,
+    update_sync_status,
 )
 
-router = APIRouter(prefix="/api/emr", tags=["EMR Integration"])
+
+router = APIRouter(
+    prefix="/api/emr",
+    tags=["EMR Integration"],
+)
 
 
 class SyncQueueRequest(BaseModel):
@@ -22,7 +28,10 @@ class SyncQueueRequest(BaseModel):
 
 
 class SyncFailureRequest(BaseModel):
-    error_message: str = Field(min_length=1, max_length=1000)
+    error_message: str = Field(
+        min_length=1,
+        max_length=1000,
+    )
 
 
 @router.get("/status")
@@ -38,6 +47,7 @@ def get_emr_capabilities():
         "sync_queue": True,
         "automatic_queueing": True,
         "retry_support": True,
+        "audit_history": True,
         "controlled_status_transitions": True,
         "live_patient_sync": False,
         "live_visit_sync": False,
@@ -55,7 +65,10 @@ def add_to_sync_queue(request: SyncQueueRequest):
             payload=request.payload,
         )
     except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error))
+        raise HTTPException(
+            status_code=400,
+            detail=str(error),
+        )
 
 
 @router.get("/queue")
@@ -93,6 +106,7 @@ def get_queue_summary():
     status_counts = Counter(
         record["status"] for record in records
     )
+
     type_counts = Counter(
         record["entity_type"] for record in records
     )
@@ -109,72 +123,87 @@ def get_queue_summary():
     }
 
 
-def update_queue_status(
+@router.get("/queue/{queue_id}")
+def get_queue_record(queue_id: str):
+    record = get_sync_record(queue_id)
+
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Queue record not found.",
+        )
+
+    if record["entity_type"] == "patient":
+        mapped_payload = emr_adapter.map_patient(
+            record["payload"]
+        )
+
+    elif record["entity_type"] == "visit":
+        mapped_payload = emr_adapter.map_visit(
+            record["payload"]
+        )
+
+    else:
+        mapped_payload = None
+
+    return {
+        "record": record,
+        "mapped_payload": mapped_payload,
+    }
+
+
+@router.get("/queue/{queue_id}/history")
+def get_queue_record_history(queue_id: str):
+    record = get_sync_record(queue_id)
+
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Queue record not found.",
+        )
+
+    history = get_sync_history(queue_id)
+
+    return {
+        "queue_id": queue_id,
+        "total_events": len(history),
+        "history": history,
+    }
+
+
+def change_queue_status(
     queue_id: str,
     expected_status: str,
     new_status: str,
     error_message: str | None = None,
 ):
-    connection = get_connection()
-
     try:
-        cursor = connection.execute(
-            """
-            UPDATE emr_sync_queue
-            SET status = ?,
-                error_message = ?,
-                updated_at = ?
-            WHERE queue_id = ?
-              AND status = ?
-            """,
-            (
-                new_status,
-                error_message,
-                datetime.now(timezone.utc).isoformat(),
-                queue_id,
-                expected_status,
-            ),
+        return update_sync_status(
+            queue_id=queue_id,
+            expected_status=expected_status,
+            new_status=new_status,
+            error_message=error_message,
         )
 
-        connection.commit()
+    except ValueError as error:
+        message = str(error)
 
-        if cursor.rowcount == 0:
-            record = connection.execute(
-                """
-                SELECT status FROM emr_sync_queue
-                WHERE queue_id = ?
-                """,
-                (queue_id,),
-            ).fetchone()
-
-            if record is None:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Queue record not found.",
-                )
-
+        if message == "Queue record not found.":
             raise HTTPException(
-                status_code=409,
-                detail=(
-                    f"Cannot change record from "
-                    f"{record['status']} to {new_status}."
-                ),
+                status_code=404,
+                detail=message,
             )
 
-        return {
-            "success": True,
-            "queue_id": queue_id,
-            "status": new_status,
-        }
-
-    finally:
-        connection.close()
+        raise HTTPException(
+            status_code=409,
+            detail=message,
+        )
 
 
 @router.post("/queue/{queue_id}/process")
 def start_processing(queue_id: str):
-    return update_queue_status(
-        queue_id,
+    return change_queue_status(
+        queue_id=queue_id,
         expected_status="pending",
         new_status="processing",
     )
@@ -186,7 +215,8 @@ def complete_processing(queue_id: str):
         status_code=403,
         detail=(
             "Live Bahmni synchronization is not implemented. "
-            "A record cannot be marked synced without external confirmation."
+            "A record cannot be marked synced without "
+            "external confirmation."
         ),
     )
 
@@ -196,8 +226,8 @@ def fail_processing(
     queue_id: str,
     request: SyncFailureRequest,
 ):
-    return update_queue_status(
-        queue_id,
+    return change_queue_status(
+        queue_id=queue_id,
         expected_status="processing",
         new_status="failed",
         error_message=request.error_message,
@@ -206,8 +236,8 @@ def fail_processing(
 
 @router.post("/queue/{queue_id}/retry")
 def retry_failed_record(queue_id: str):
-    return update_queue_status(
-        queue_id,
+    return change_queue_status(
+        queue_id=queue_id,
         expected_status="failed",
         new_status="pending",
     )

@@ -54,6 +54,12 @@ const STATUS_OPTIONS = [
   { value: 'referred', label: 'Referred' },
 ]
 
+const inputClass =
+  'min-h-12 w-full rounded-xl border border-(--color-border) bg-(--color-panel) px-4 py-3 text-sm text-(--color-text) outline-none transition placeholder:text-(--color-muted) focus:border-(--color-accent) focus:ring-2 focus:ring-(--color-accent)/20'
+
+const cardClass =
+  'rounded-2xl border border-(--color-border) bg-(--color-panel) p-5 shadow-(--shadow-soft) sm:p-7'
+
 export function StaffDashboard() {
   const [mobile, setMobile] = useState('')
   const [patient, setPatient] = useState<Patient | null>(null)
@@ -248,93 +254,167 @@ export function StaffDashboard() {
     setMessage('')
   }
 
-  const getStatusStyle = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return 'bg-emerald-100 text-emerald-800'
-      case 'in_progress':
-        return 'bg-blue-100 text-blue-800'
-      case 'referred':
-        return 'bg-purple-100 text-purple-800'
-      default:
-        return 'bg-amber-100 text-amber-800'
-    }
-  }
-
   const measurementFields: {
     field: keyof VisitForm
     label: string
+    unit: string
   }[] = [
-    { field: 'temperature', label: 'Temperature (°C)' },
-    { field: 'systolic_bp', label: 'Systolic BP' },
-    { field: 'diastolic_bp', label: 'Diastolic BP' },
-    { field: 'pulse', label: 'Pulse' },
-    { field: 'spo2', label: 'SpO₂ (%)' },
-    { field: 'weight', label: 'Weight (kg)' },
+    { field: 'temperature', label: 'Temperature', unit: '°C' },
+    { field: 'systolic_bp', label: 'Systolic BP', unit: 'mmHg' },
+    { field: 'diastolic_bp', label: 'Diastolic BP', unit: 'mmHg' },
+    { field: 'pulse', label: 'Pulse', unit: 'bpm' },
+    { field: 'spo2', label: 'Oxygen saturation', unit: '%' },
+    { field: 'weight', label: 'Weight', unit: 'kg' },
+  ]
+
+  const statusLabel = (status: string) =>
+    STATUS_OPTIONS.find((option) => option.value === status)?.label ??
+    status.replace('_', ' ')
+
+  const statCards = [
+    {
+      label: 'Current patient',
+      value: patient ? '01' : '00',
+      detail: patient ? 'Patient identified' : 'No patient selected',
+      icon: '◉',
+    },
+    {
+      label: 'Visits loaded',
+      value: String(visits.length).padStart(2, '0'),
+      detail: 'Patient visit history',
+      icon: '▤',
+    },
+    {
+      label: 'Successful searches',
+      value: String(totalSearches).padStart(2, '0'),
+      detail: 'This session',
+      icon: '⌕',
+    },
   ]
 
   return (
-    <main className="min-h-screen bg-slate-50 p-4 text-slate-800 sm:p-7">
-      <div className="mx-auto max-w-6xl space-y-7">
+    <main className="min-h-screen bg-(--color-bg) px-4 py-6 text-(--color-text) sm:px-7 lg:px-10">
+      <div className="mx-auto max-w-7xl space-y-7">
 
-        <header className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.25em] text-teal-700">
-              KiosksConnect
-            </p>
+        {/* HEADER */}
 
-            <h1 className="mt-2 text-3xl font-bold">
-              Staff Dashboard
-            </h1>
+        <header className="flex flex-wrap items-center justify-between gap-5">
+          <div className="flex items-center gap-4">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-(--color-accent)/10 text-2xl font-bold text-(--color-accent)">
+              K
+            </div>
 
-            <p className="mt-1 text-sm text-slate-500">
-              Patient records and visit management
-            </p>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.24em] text-(--color-accent)">
+                KiosksConnect
+              </p>
+
+              <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
+                Staff Dashboard
+              </h1>
+
+              <p className="mt-1 text-sm text-(--color-muted)">
+                Patient records and clinical visit management
+              </p>
+            </div>
           </div>
 
-          <div className="rounded-xl border bg-white px-4 py-3">
-            <p className="text-xs text-slate-500">Session</p>
-            <p className="font-semibold text-teal-700">
-              Staff Workspace
-            </p>
+          <div className="flex items-center gap-3 rounded-2xl border border-(--color-border) bg-(--color-panel) px-4 py-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-(--color-accent)/10 text-lg text-(--color-accent)">
+              ♙
+            </span>
+
+            <div>
+              <p className="text-xs text-(--color-muted)">
+                Workspace
+              </p>
+              <p className="text-sm font-semibold">
+                Staff Session
+              </p>
+            </div>
+
+            <span className="ml-2 h-2.5 w-2.5 rounded-full bg-emerald-500" />
           </div>
         </header>
 
-        {/* DASHBOARD STATISTICS */}
+        {/* WELCOME BANNER */}
+
+        <section className="overflow-hidden rounded-3xl border border-(--color-border) bg-(--color-panel) p-6 shadow-(--shadow-soft) sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-5">
+            <div className="max-w-2xl">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-(--color-accent)">
+                Clinical workspace
+              </p>
+
+              <h2 className="mt-3 text-2xl font-bold sm:text-3xl">
+                Community Healthcare Management
+              </h2>
+
+              <p className="mt-3 text-sm leading-7 text-(--color-muted)">
+                Access patient records, review visit history and maintain
+                structured healthcare information from one workspace.
+              </p>
+            </div>
+
+            <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-(--color-accent)/10 text-4xl text-(--color-accent)">
+              ✚
+            </div>
+          </div>
+        </section>
+
+        {/* STATISTICS */}
 
         <section className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Current Patient</p>
-            <p className="mt-2 text-3xl font-bold">
-              {patient ? 1 : 0}
-            </p>
-          </div>
+          {statCards.map((stat) => (
+            <article
+              key={stat.label}
+              className={cardClass}
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-medium text-(--color-muted)">
+                  {stat.label}
+                </p>
 
-          <div className="rounded-2xl border bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Visits Loaded</p>
-            <p className="mt-2 text-3xl font-bold">
-              {visits.length}
-            </p>
-          </div>
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-(--color-accent)/10 text-xl text-(--color-accent)">
+                  {stat.icon}
+                </span>
+              </div>
 
-          <div className="rounded-2xl border bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Successful Searches</p>
-            <p className="mt-2 text-3xl font-bold">
-              {totalSearches}
-            </p>
-          </div>
+              <p className="mt-5 text-3xl font-bold tracking-tight">
+                {stat.value}
+              </p>
+
+              <p className="mt-2 text-xs text-(--color-muted)">
+                {stat.detail}
+              </p>
+            </article>
+          ))}
         </section>
 
         {/* PATIENT SEARCH */}
 
-        <section className="rounded-2xl border bg-white p-5 shadow-sm sm:p-7">
-          <h2 className="text-xl font-bold">Find Patient</h2>
+        <section className={cardClass}>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-(--color-accent)">
+                Patient directory
+              </p>
 
-          <p className="mt-1 text-sm text-slate-500">
-            Search by registered demo mobile number or scan a patient QR code.
-          </p>
+              <h2 className="mt-2 text-xl font-bold">
+                Find a Patient
+              </h2>
 
-          <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <p className="mt-1 text-sm text-(--color-muted)">
+                Search using a registered mobile number or scan a patient QR code.
+              </p>
+            </div>
+
+            <span className="rounded-xl bg-(--color-accent)/10 px-3 py-2 text-xs font-semibold text-(--color-accent)">
+              Patient Lookup
+            </span>
+          </div>
+
+          <div className="mt-6 grid gap-3 lg:grid-cols-[1fr_auto_auto]">
             <input
               type="tel"
               inputMode="numeric"
@@ -349,16 +429,17 @@ export function StaffDashboard() {
                 }
               }}
               placeholder="Enter 10-digit mobile number"
-              className="min-h-12 flex-1 rounded-xl border px-4 outline-none focus:border-teal-600"
+              aria-label="Patient mobile number"
+              className={inputClass}
             />
 
             <button
               type="button"
               onClick={() => void searchPatient()}
               disabled={loading}
-              className="min-h-12 rounded-xl bg-teal-700 px-7 font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+              className="min-h-12 rounded-xl bg-(--color-accent) px-7 font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading ? 'Searching...' : 'Search Patient'}
+              {loading ? 'Searching...' : '⌕  Search Patient'}
             </button>
 
             <button
@@ -367,16 +448,17 @@ export function StaffDashboard() {
                 setMessage('')
                 setShowScanner(true)
               }}
-              className="min-h-12 rounded-xl border-2 border-teal-700 px-6 font-semibold text-teal-700 hover:bg-teal-50"
+              className="min-h-12 rounded-xl border border-(--color-accent) px-6 font-semibold text-(--color-accent) transition hover:bg-(--color-accent)/10"
             >
-              Scan QR Code
+              ▦  Scan QR Code
             </button>
           </div>
 
           {message && (
             <p
               role="status"
-              className="mt-4 rounded-xl bg-slate-100 p-3 text-sm"
+              aria-live="polite"
+              className="mt-4 rounded-xl border border-(--color-border) bg-(--color-surface) px-4 py-3 text-sm text-(--color-text)"
             >
               {message}
             </p>
@@ -396,172 +478,251 @@ export function StaffDashboard() {
 
         {patient && (
           <>
-            <section className="rounded-2xl border bg-white p-5 shadow-sm sm:p-7">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-teal-700">
-                    Patient Record
-                  </p>
+            <section className={cardClass}>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-(--color-accent)/10 text-2xl font-bold text-(--color-accent)">
+                    {patient.name.charAt(0).toUpperCase()}
+                  </div>
 
-                  <h2 className="mt-2 text-2xl font-bold">
-                    {patient.name}
-                  </h2>
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.18em] text-(--color-accent)">
+                      Patient Record
+                    </p>
+
+                    <h2 className="mt-1 text-2xl font-bold">
+                      {patient.name}
+                    </h2>
+
+                    <p className="mt-1 text-xs text-(--color-muted)">
+                      Registered patient information
+                    </p>
+                  </div>
                 </div>
 
                 <button
                   type="button"
                   onClick={resetDashboard}
-                  className="rounded-lg border px-4 py-2 text-sm font-semibold"
+                  className="rounded-xl border border-(--color-border) px-4 py-2.5 text-sm font-semibold transition hover:bg-(--color-surface)"
                 >
                   Clear Patient
                 </button>
               </div>
 
-              <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {[
                   ['Patient ID', patient.patient_id],
-                  ['Age', String(patient.age)],
+                  ['Age', `${patient.age} years`],
                   ['Gender', patient.gender],
                   ['Mobile', patient.mobile],
                   ['Village', patient.village],
                 ].map(([label, value]) => (
-                  <div key={label}>
-                    <p className="text-xs text-slate-500">{label}</p>
-                    <p className="mt-1 break-words font-semibold">
+                  <div
+                    key={label}
+                    className="rounded-xl border border-(--color-border) bg-(--color-surface) p-4"
+                  >
+                    <p className="text-xs font-medium text-(--color-muted)">
+                      {label}
+                    </p>
+
+                    <p className="mt-2 break-words text-sm font-semibold">
                       {value}
                     </p>
                   </div>
                 ))}
               </div>
 
-              <PatientQR patientId={patient.patient_id} />
+              <div className="mt-6 border-t border-(--color-border) pt-6">
+                <p className="mb-4 text-sm font-semibold">
+                  Patient QR Identity
+                </p>
+
+                <PatientQR patientId={patient.patient_id} />
+              </div>
             </section>
 
             {/* VISIT MANAGEMENT */}
 
-            <section className="rounded-2xl border bg-white p-5 shadow-sm sm:p-7">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <section className={cardClass}>
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-xl font-bold">
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-(--color-accent)">
+                    Clinical records
+                  </p>
+
+                  <h2 className="mt-2 text-xl font-bold">
                     Visit Management
                   </h2>
 
-                  <p className="mt-1 text-sm text-slate-500">
-                    Create and review visit records.
+                  <p className="mt-1 text-sm text-(--color-muted)">
+                    Create and review patient visit records.
                   </p>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => setShowForm((value) => !value)}
-                  className="rounded-xl bg-teal-700 px-5 py-3 font-semibold text-white"
+                  className="rounded-xl bg-(--color-accent) px-5 py-3 text-sm font-semibold text-white transition hover:opacity-90"
                 >
                   {showForm ? 'Close Form' : '+ New Visit'}
                 </button>
               </div>
 
+              {/* NEW VISIT FORM */}
+
               {showForm && (
                 <form
                   onSubmit={createVisit}
-                  className="mt-6 space-y-5 rounded-xl bg-slate-50 p-5"
+                  className="mt-7 space-y-6 rounded-2xl border border-(--color-border) bg-(--color-surface) p-5 sm:p-6"
                 >
-                  <h3 className="font-bold">
-                    New Visit Information
-                  </h3>
+                  <div>
+                    <h3 className="text-lg font-bold">
+                      New Visit Information
+                    </h3>
+
+                    <p className="mt-1 text-sm text-(--color-muted)">
+                      Record the information collected during the patient visit.
+                    </p>
+                  </div>
 
                   <div>
-                    <label className="mb-2 block text-sm font-semibold">
-                      Reported Symptoms
+                    <label
+                      htmlFor="visit-symptoms"
+                      className="mb-2 block text-sm font-semibold"
+                    >
+                      Reported Symptoms *
                     </label>
 
                     <textarea
+                      id="visit-symptoms"
                       value={form.symptoms}
                       onChange={(event) =>
                         handleFormChange('symptoms', event.target.value)
                       }
-                      rows={3}
+                      rows={4}
                       required
-                      placeholder="Enter information reported by the patient"
-                      className="w-full rounded-xl border bg-white p-3"
+                      placeholder="Enter information reported by the patient..."
+                      className={`${inputClass} min-h-28 resize-y`}
                     />
                   </div>
 
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {measurementFields.map(({ field, label }) => (
-                      <div key={field}>
-                        <label className="mb-2 block text-sm font-semibold">
-                          {label}
-                        </label>
+                  <div>
+                    <h4 className="mb-4 text-sm font-bold">
+                      Clinical Measurements
+                    </h4>
 
-                        <input
-                          type="number"
-                          step="any"
-                          min="0"
-                          value={form[field]}
-                          onChange={(event) =>
-                            handleFormChange(field, event.target.value)
-                          }
-                          className="w-full rounded-xl border bg-white p-3"
-                        />
-                      </div>
-                    ))}
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      {measurementFields.map(({ field, label, unit }) => (
+                        <div key={field}>
+                          <label
+                            htmlFor={`visit-${field}`}
+                            className="mb-2 block text-sm font-semibold"
+                          >
+                            {label}
+                          </label>
+
+                          <div className="relative">
+                            <input
+                              id={`visit-${field}`}
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={form[field]}
+                              onChange={(event) =>
+                                handleFormChange(field, event.target.value)
+                              }
+                              className={`${inputClass} pr-16`}
+                            />
+
+                            <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs text-(--color-muted)">
+                              {unit}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
 
-                  <p className="text-xs text-slate-500">
-                    Record only measurements collected by authorized staff.
-                    This form does not provide diagnosis or treatment advice.
-                  </p>
+                  <div className="rounded-xl border border-(--color-border) bg-(--color-panel) p-4">
+                    <p className="text-xs leading-6 text-(--color-muted)">
+                      Record only measurements collected by authorized staff.
+                      This form supports clinical information collection and
+                      does not independently provide a medical diagnosis or
+                      treatment advice.
+                    </p>
+                  </div>
 
                   <button
                     type="submit"
                     disabled={saving}
-                    className="rounded-xl bg-teal-700 px-6 py-3 font-semibold text-white disabled:opacity-60"
+                    className="min-h-12 rounded-xl bg-(--color-accent) px-7 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {saving ? 'Saving...' : 'Save Visit Record'}
+                    {saving ? 'Saving Visit...' : 'Save Visit Record'}
                   </button>
                 </form>
               )}
 
               {/* VISIT HISTORY */}
 
-              <div className="mt-7">
-                <h3 className="font-bold">Previous Visits</h3>
+              <div className="mt-8 border-t border-(--color-border) pt-7">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="text-lg font-bold">
+                    Previous Visits
+                  </h3>
+
+                  <span className="rounded-lg bg-(--color-accent)/10 px-3 py-1.5 text-xs font-semibold text-(--color-accent)">
+                    {visits.length} Records
+                  </span>
+                </div>
 
                 {visits.length === 0 ? (
-                  <div className="mt-4 rounded-xl border border-dashed p-7 text-center text-sm text-slate-500">
-                    No visit records found for this patient.
+                  <div className="mt-5 rounded-2xl border border-dashed border-(--color-border) bg-(--color-surface) p-9 text-center">
+                    <div className="text-3xl text-(--color-muted)">
+                      ▤
+                    </div>
+
+                    <p className="mt-3 font-semibold">
+                      No visit records found
+                    </p>
+
+                    <p className="mt-2 text-sm text-(--color-muted)">
+                      Visit history will appear here after a record is created.
+                    </p>
                   </div>
                 ) : (
-                  <div className="mt-4 space-y-4">
+                  <div className="mt-5 space-y-4">
                     {visits.map((visit) => (
                       <article
                         key={visit.visit_id}
-                        className="rounded-xl border p-4 sm:p-5"
+                        className="rounded-2xl border border-(--color-border) bg-(--color-panel) p-4 sm:p-5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div>
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-(--color-muted)">
                               Visit ID
                             </p>
 
-                            <p className="font-semibold">
+                            <p className="mt-1 break-all text-sm font-semibold">
                               {visit.visit_id}
                             </p>
                           </div>
 
-                          <span
-                            className={`rounded-full px-3 py-1 text-xs font-bold ${getStatusStyle(visit.status)}`}
-                          >
-                            {visit.status.replace('_', ' ')}
+                          <span className="rounded-full border border-(--color-accent)/30 bg-(--color-accent)/10 px-3 py-1.5 text-xs font-bold text-(--color-accent)">
+                            {statusLabel(visit.status)}
                           </span>
                         </div>
 
-                        <p className="mt-3 text-sm">
-                          <strong>Reported symptoms: </strong>
-                          {visit.symptoms || 'Not recorded'}
-                        </p>
+                        <div className="mt-5 rounded-xl bg-(--color-surface) p-4">
+                          <p className="text-xs font-semibold uppercase tracking-wider text-(--color-muted)">
+                            Reported symptoms
+                          </p>
 
-                        <div className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+                          <p className="mt-2 whitespace-pre-wrap text-sm leading-6">
+                            {visit.symptoms || 'Not recorded'}
+                          </p>
+                        </div>
+
+                        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
                           {[
                             {
                               label: 'Temperature',
@@ -580,7 +741,7 @@ export function StaffDashboard() {
                             {
                               label: 'Pulse',
                               value: visit.pulse,
-                              unit: '',
+                              unit: ' bpm',
                             },
                             {
                               label: 'SpO₂',
@@ -590,18 +751,18 @@ export function StaffDashboard() {
                             {
                               label: 'Weight',
                               value: visit.weight,
-                              unit: 'kg',
+                              unit: ' kg',
                             },
                           ].map((item) => (
                             <div
                               key={item.label}
-                              className="rounded-lg bg-slate-50 p-3"
+                              className="rounded-xl border border-(--color-border) bg-(--color-surface) p-3"
                             >
-                              <p className="text-xs text-slate-500">
+                              <p className="text-xs text-(--color-muted)">
                                 {item.label}
                               </p>
 
-                              <p className="mt-1 font-semibold">
+                              <p className="mt-2 text-base font-bold">
                                 {item.value ?? '—'}
                                 {item.value != null ? item.unit : ''}
                               </p>
@@ -609,33 +770,39 @@ export function StaffDashboard() {
                           ))}
                         </div>
 
-                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                          <p className="text-xs text-slate-500">
+                        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-(--color-border) pt-4">
+                          <p className="text-xs text-(--color-muted)">
                             {visit.created_at
                               ? new Date(visit.created_at).toLocaleString()
                               : 'Date unavailable'}
                           </p>
 
-                          <select
-                            aria-label={`Update status for visit ${visit.visit_id}`}
-                            value={visit.status}
-                            onChange={(event) =>
-                              void updateVisitStatus(
-                                visit.visit_id,
-                                event.target.value
-                              )
-                            }
-                            className="rounded-lg border bg-white px-3 py-2 text-sm"
-                          >
-                            {STATUS_OPTIONS.map((option) => (
-                              <option
-                                key={option.value}
-                                value={option.value}
-                              >
-                                {option.label}
-                              </option>
-                            ))}
-                          </select>
+                          <label className="flex items-center gap-2">
+                            <span className="text-xs font-medium text-(--color-muted)">
+                              Status
+                            </span>
+
+                            <select
+                              aria-label={`Update status for visit ${visit.visit_id}`}
+                              value={visit.status}
+                              onChange={(event) =>
+                                void updateVisitStatus(
+                                  visit.visit_id,
+                                  event.target.value
+                                )
+                              }
+                              className="min-h-10 rounded-lg border border-(--color-border) bg-(--color-panel) px-3 py-2 text-sm text-(--color-text) outline-none focus:border-(--color-accent)"
+                            >
+                              {STATUS_OPTIONS.map((option) => (
+                                <option
+                                  key={option.value}
+                                  value={option.value}
+                                >
+                                  {option.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
                         </div>
                       </article>
                     ))}
@@ -646,8 +813,16 @@ export function StaffDashboard() {
           </>
         )}
 
-        <footer className="pb-4 text-center text-xs text-slate-400">
-          KiosksConnect · Local Staff Workspace · Demo records only
+        {/* FOOTER */}
+
+        <footer className="border-t border-(--color-border) pb-5 pt-5 text-center">
+          <p className="text-xs font-semibold text-(--color-muted)">
+            KiosksConnect · Community Healthcare Management
+          </p>
+
+          <p className="mt-1 text-xs text-(--color-muted)">
+            Local staff workspace · Development prototype
+          </p>
         </footer>
       </div>
     </main>

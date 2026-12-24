@@ -511,7 +511,7 @@ export function ClinicalShell() {
                 {lookupMessage && (
                   <div
                     role="alert"
-                    className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-700"
+                    className="mt-5 rounded-xl border border-(--color-border) bg-(--color-panel) p-4 text-sm leading-6 text-(--color-text)"
                   >
                     <span className="mr-2 font-bold">!</span>
                     {lookupMessage}
@@ -521,19 +521,19 @@ export function ClinicalShell() {
                 {patientRecord && (
                   <div
                     aria-live="polite"
-                    className="mt-6 overflow-hidden rounded-2xl border border-emerald-200 bg-(--color-panel)"
+                    className="mt-6 overflow-hidden rounded-2xl border border-(--color-border) bg-(--color-panel)"
                   >
-                    <div className="bg-emerald-50 p-5">
+                    <div className="bg-(--color-bg) p-5">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-100 text-xl font-bold text-emerald-800">
+                        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-(--color-accent)/10 text-xl font-bold text-(--color-accent)">
                           ✓
                         </div>
 
                         <div>
-                          <h3 className="font-bold text-emerald-900">
+                          <h3 className="font-bold text-(--color-text)">
                             {pageText.patientFound}
                           </h3>
-                          <p className="mt-1 text-xs text-emerald-800">
+                          <p className="mt-1 text-xs text-(--color-accent)">
                             {pageText.resultNote}
                           </p>
                         </div>

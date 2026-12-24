@@ -1,21 +1,21 @@
 """
 SANJEEVANI EMR Integration Adapter
 
-Provides a standardized interface for converting SANJEEVANI
-patient and visit records into neutral EMR-compatible payloads.
+Standardized patient and visit mapping with clinical
+payload validation.
 
 This is an integration foundation, not a live Bahmni connection.
-Actual API communication requires a Bahmni server and its
-specific API configuration.
 """
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, List
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import os
+import math
+import re
 
 
-MAPPING_VERSION = "1.0"
+MAPPING_VERSION = "1.1"
 
 
 @dataclass
@@ -28,19 +28,14 @@ class EMRConfig:
 
 def load_emr_config() -> EMRConfig:
     return EMRConfig(
-        base_url=os.getenv(
-            "BAHMNI_BASE_URL", ""
-        ).rstrip("/"),
+        base_url=os.getenv("BAHMNI_BASE_URL", "").rstrip("/"),
         username=os.getenv("BAHMNI_USERNAME"),
         password=os.getenv("BAHMNI_PASSWORD"),
-        enabled=os.getenv(
-            "BAHMNI_ENABLED", "false"
-        ).lower() == "true",
+        enabled=os.getenv("BAHMNI_ENABLED", "false").lower() == "true",
     )
 
 
 class EMRAdapter:
-    """Base adapter for standardized EMR data mapping."""
 
     def __init__(self, config: EMRConfig):
         self.config = config
@@ -55,12 +50,18 @@ class EMRAdapter:
 
     @staticmethod
     def _clean_value(value: Any) -> Any:
-        """Normalize empty strings into None."""
         if isinstance(value, str):
-            cleaned = value.strip()
-            return cleaned if cleaned else None
-
+            value = value.strip()
+            return value if value else None
         return value
+
+    @staticmethod
+    def _is_number(value: Any) -> bool:
+        return (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(value)
+        )
 
     @staticmethod
     def _mapping_metadata(
@@ -73,83 +74,159 @@ class EMRAdapter:
             "entity_type": entity_type,
             "source_identifier": entity_id,
             "mapping_version": MAPPING_VERSION,
-            "mapped_at": datetime.now(
-                timezone.utc
-            ).isoformat(),
+            "mapped_at": datetime.now(timezone.utc).isoformat(),
         }
 
     @classmethod
-    def map_patient(
-        cls,
-        patient: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """Convert a SANJEEVANI patient into a neutral EMR payload."""
+    def map_patient(cls, patient: Dict[str, Any]) -> Dict[str, Any]:
 
-        patient_id = cls._clean_value(
-            patient.get("patient_id")
-        )
+        patient_id = cls._clean_value(patient.get("patient_id"))
+        name = cls._clean_value(patient.get("name"))
+        age = patient.get("age")
+        gender = cls._clean_value(patient.get("gender"))
+        mobile = cls._clean_value(patient.get("mobile"))
+        village = cls._clean_value(patient.get("village"))
 
-        name = cls._clean_value(
-            patient.get("name")
-        )
+        missing_fields: List[str] = []
+        invalid_fields: List[str] = []
+
+        fields = {
+            "patient_id": patient_id,
+            "name": name,
+            "age": age,
+            "gender": gender,
+            "mobile": mobile,
+            "village": village,
+        }
+
+        for field, value in fields.items():
+            if value is None:
+                missing_fields.append(field)
+
+        if age is not None:
+            if (
+                isinstance(age, bool)
+                or not isinstance(age, int)
+                or not 1 <= age <= 120
+            ):
+                invalid_fields.append("age")
+
+        if gender is not None:
+            if gender not in ("male", "female", "other"):
+                invalid_fields.append("gender")
+
+        if mobile is not None:
+            if not isinstance(mobile, str) or not re.fullmatch(
+                r"[6-9]\d{9}", mobile
+            ):
+                invalid_fields.append("mobile")
+
+        source_record_valid = not missing_fields and not invalid_fields
 
         return {
-            "metadata": cls._mapping_metadata(
-                "patient",
-                patient_id,
-            ),
+            "metadata": cls._mapping_metadata("patient", patient_id),
             "patient": {
                 "identifier": patient_id,
                 "name": name,
-                "age": patient.get("age"),
-                "gender": cls._clean_value(
-                    patient.get("gender")
-                ),
+                "age": age,
+                "gender": gender,
                 "telecom": {
-                    "mobile": cls._clean_value(
-                        patient.get("mobile")
-                    ),
+                    "mobile": mobile,
                 },
                 "address": {
-                    "village": cls._clean_value(
-                        patient.get("village")
-                    ),
+                    "village": village,
                 },
             },
             "validation": {
                 "valid_identifier": bool(patient_id),
                 "valid_name": bool(name),
+                "source_record_valid": source_record_valid,
+                "missing_fields": missing_fields,
+                "invalid_fields": invalid_fields,
                 "ready_for_external_sync": False,
+                "external_api_validation": "not_verified",
             },
         }
 
     @classmethod
-    def map_visit(
-        cls,
-        visit: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """Convert a SANJEEVANI visit into a neutral EMR payload."""
+    def map_visit(cls, visit: Dict[str, Any]) -> Dict[str, Any]:
 
-        visit_id = cls._clean_value(
-            visit.get("visit_id")
-        )
+        visit_id = cls._clean_value(visit.get("visit_id"))
+        patient_id = cls._clean_value(visit.get("patient_id"))
+        symptoms = cls._clean_value(visit.get("symptoms"))
+        status = cls._clean_value(visit.get("status"))
+        created_at = cls._clean_value(visit.get("created_at"))
 
-        patient_id = cls._clean_value(
-            visit.get("patient_id")
-        )
+        missing_fields: List[str] = []
+        invalid_fields: List[str] = []
+
+        required_fields = {
+            "visit_id": visit_id,
+            "patient_id": patient_id,
+            "symptoms": symptoms,
+        }
+
+        for field, value in required_fields.items():
+            if value is None:
+                missing_fields.append(field)
+
+        measurements = {
+            "temperature": (25, 45),
+            "systolic_bp": (40, 300),
+            "diastolic_bp": (20, 200),
+            "pulse": (20, 250),
+            "spo2": (50, 100),
+            "weight": (0, 500),
+        }
+
+        for field, limits in measurements.items():
+            value = visit.get(field)
+
+            if value is None:
+                continue
+
+            if not cls._is_number(value):
+                invalid_fields.append(field)
+                continue
+
+            minimum, maximum = limits
+
+            if field == "weight":
+                if not minimum < value <= maximum:
+                    invalid_fields.append(field)
+            elif not minimum <= value <= maximum:
+                invalid_fields.append(field)
+
+            if field in ("systolic_bp", "diastolic_bp", "pulse"):
+                if not isinstance(value, int):
+                    invalid_fields.append(field)
+
+        if status is not None:
+            if status not in (
+                "pending",
+                "in_progress",
+                "completed",
+                "referred",
+            ):
+                invalid_fields.append("status")
+
+        if created_at is not None:
+            try:
+                datetime.fromisoformat(
+                    created_at.replace("Z", "+00:00")
+                )
+            except (ValueError, AttributeError):
+                invalid_fields.append("created_at")
+
+        source_record_valid = not missing_fields and not invalid_fields
 
         return {
-            "metadata": cls._mapping_metadata(
-                "visit",
-                visit_id,
-            ),
+            "metadata": cls._mapping_metadata("visit", visit_id),
             "visit": {
                 "identifier": visit_id,
                 "patient_identifier": patient_id,
                 "clinical_information": {
-                    "symptoms": cls._clean_value(
-                        visit.get("symptoms")
-                    ),
+                    "symptoms": symptoms,
                     "temperature": visit.get("temperature"),
                     "blood_pressure": {
                         "systolic": visit.get("systolic_bp"),
@@ -159,53 +236,44 @@ class EMRAdapter:
                     "spo2": visit.get("spo2"),
                     "weight": visit.get("weight"),
                 },
-                "status": cls._clean_value(
-                    visit.get("status")
-                ),
-                "created_at": cls._clean_value(
-                    visit.get("created_at")
-                ),
+                "status": status,
+                "created_at": created_at,
             },
             "validation": {
                 "valid_visit_identifier": bool(visit_id),
                 "valid_patient_identifier": bool(patient_id),
+                "source_record_valid": source_record_valid,
+                "missing_fields": missing_fields,
+                "invalid_fields": invalid_fields,
                 "ready_for_external_sync": False,
+                "external_api_validation": "not_verified",
             },
         }
 
     def connection_status(self) -> Dict[str, Any]:
-        """Report configuration without contacting Bahmni."""
 
         if not self.config.enabled:
-            return {
-                "provider": "Bahmni",
-                "configured": False,
-                "connected": False,
-                "mapping_available": True,
-                "mapping_version": MAPPING_VERSION,
-                "message": "Bahmni integration is disabled.",
-            }
+            message = "Bahmni integration is disabled."
+            configured = False
 
-        if not self.is_configured():
-            return {
-                "provider": "Bahmni",
-                "configured": False,
-                "connected": False,
-                "mapping_available": True,
-                "mapping_version": MAPPING_VERSION,
-                "message": "Bahmni configuration is incomplete.",
-            }
+        elif not self.is_configured():
+            message = "Bahmni configuration is incomplete."
+            configured = False
+
+        else:
+            message = (
+                "Configuration is ready. "
+                "Live connection has not been verified."
+            )
+            configured = True
 
         return {
             "provider": "Bahmni",
-            "configured": True,
+            "configured": configured,
             "connected": False,
             "mapping_available": True,
             "mapping_version": MAPPING_VERSION,
-            "message": (
-                "Configuration is ready. "
-                "Live connection has not been implemented."
-            ),
+            "message": message,
         }
 
 

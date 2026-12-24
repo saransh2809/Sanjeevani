@@ -3,6 +3,7 @@ from uuid import uuid4
 from pathlib import Path
 from datetime import datetime, timezone
 import re
+import os
 import sqlite3 
 from backend.bahmni_client import (
     BahmniClient,
@@ -11,6 +12,7 @@ from backend.bahmni_client import (
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from backend.emr_routes import router as emr_router
 
 
 # KIOSKSCONNECT API
@@ -20,6 +22,9 @@ app = FastAPI(
     description="Connecting community healthcare kiosks to digital health records.",
     version="1.0.0",
 )
+
+
+app.include_router(emr_router)
 
 
 app.add_middleware(
@@ -482,6 +487,14 @@ def health_check():
 # ==========================================
 
 def get_bahmni_client_or_error():
+    enabled = os.getenv("BAHMNI_ENABLED", "false").strip().lower() == "true"
+
+    if not enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="Bahmni integration is currently disabled."
+        )
+
     client = BahmniClient()
 
     if not client.is_configured:
@@ -495,10 +508,22 @@ def get_bahmni_client_or_error():
 
 @app.get("/api/bahmni/status")
 def bahmni_status():
+    enabled = os.getenv("BAHMNI_ENABLED", "false").strip().lower() == "true"
+
+    if not enabled:
+        return {
+            "configured": False,
+            "connected": False,
+            "enabled": False,
+            "service": "Bahmni OpenMRS",
+            "message": "Bahmni integration is currently disabled."
+        }
+
     client = BahmniClient()
 
     if not client.is_configured:
         return {
+            "enabled": True,
             "configured": False,
             "connected": False,
             "service": "Bahmni OpenMRS",
@@ -511,8 +536,8 @@ def bahmni_status():
             **client.check_connection()
         }
 
-    except BahmniConnectionError as error:
-        raise HTTPException(status_code=503, detail=str(error))
+    except BahmniConnectionError:
+        raise HTTPException(status_code=503, detail="Bahmni service is temporarily unavailable. Please try again later.") from None
 
 
 @app.get("/api/bahmni/patients/search")
@@ -528,8 +553,8 @@ def search_bahmni_patients(q: str):
     try:
         return client.search_patients(q.strip())
 
-    except BahmniConnectionError as error:
-        raise HTTPException(status_code=503, detail=str(error))
+    except BahmniConnectionError:
+        raise HTTPException(status_code=503, detail="Bahmni service is temporarily unavailable. Please try again later.") from None
 
 
 @app.get("/api/bahmni/patients/{patient_uuid}")
@@ -539,5 +564,5 @@ def get_bahmni_patient(patient_uuid: str):
     try:
         return client.get_patient(patient_uuid)
 
-    except BahmniConnectionError as error:
-        raise HTTPException(status_code=503, detail=str(error))
+    except BahmniConnectionError:
+        raise HTTPException(status_code=503, detail="Bahmni service is temporarily unavailable. Please try again later.") from None
