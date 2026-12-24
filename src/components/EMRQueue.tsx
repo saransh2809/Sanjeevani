@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+﻿import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AlertIcon, CloseIcon, RefreshIcon } from './Icons'
 
 interface QueueRecord {
   queue_id: string
@@ -13,114 +14,62 @@ interface QueueRecord {
   retry_count?: number
 }
 
+interface AuditEvent {
+  audit_id: string
+  previous_status: string | null
+  new_status: string
+  action: string
+  error_message: string | null
+  changed_at: string
+}
+
 interface QueueSummary {
   total_records: number
   pending: number
   processing: number
   synced: number
   failed: number
-  patient_records: number
-  visit_records: number
 }
 
 type Filter = 'all' | 'pending' | 'processing' | 'synced' | 'failed'
 type QueueAction = 'process' | 'retry' | 'fail'
 
-function formatDate(value?: string): string {
-  if (!value) return 'Not available'
-
-  const date = new Date(value)
-
-  if (Number.isNaN(date.getTime())) {
-    return 'Not available'
+function statusBadgeClass(status: string): string {
+  switch (status.toLowerCase()) {
+    case 'synced': return 'border-[var(--color-ok-border)] bg-[var(--color-ok-bg)] text-[var(--color-ok)]'
+    case 'processing': return 'border-[var(--color-info-border)] bg-[var(--color-info-bg)] text-[var(--color-info)]'
+    case 'pending': return 'border-[var(--color-warn-border)] bg-[var(--color-warn-bg)] text-[var(--color-warn)]'
+    case 'failed': return 'border-[var(--color-err-border)] bg-[var(--color-err-bg)] text-[var(--color-err)]'
+    default: return 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)]'
   }
-
-  return date.toLocaleString()
-}
-
-function getStatusStyle(status: string): string {
-  const styles: Record<string, string> = {
-    pending: 'bg-amber-100 text-amber-800',
-    processing: 'bg-blue-100 text-blue-800',
-    synced: 'bg-emerald-100 text-emerald-800',
-    failed: 'bg-red-100 text-red-800',
-  }
-
-  return styles[status] ?? 'bg-slate-100 text-slate-700'
-}
-
-async function readResponse(response: Response): Promise<Record<string, unknown>> {
-  try {
-    const data: unknown = await response.json()
-
-    if (data && typeof data === 'object' && !Array.isArray(data)) {
-      return data as Record<string, unknown>
-    }
-  } catch {
-    // Handle empty or non-JSON responses below.
-  }
-
-  return {}
 }
 
 export function EMRQueue() {
   const [records, setRecords] = useState<QueueRecord[]>([])
   const [summary, setSummary] = useState<QueueSummary | null>(null)
-
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<QueueRecord | null>(null)
-
+  const [auditHistory, setAuditHistory] = useState<AuditEvent[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
-  const [actionError, setActionError] = useState('')
-  const [busyRecord, setBusyRecord] = useState<string | null>(null)
-
-  const [lastUpdated, setLastUpdated] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
+  const [busyId, setBusyId] = useState<string | null>(null)
 
   const loadQueue = useCallback(async (manual = false) => {
-    if (manual) {
-      setRefreshing(true)
-    }
-
+    if (manual) setRefreshing(true)
     try {
-      const [queueResponse, summaryResponse] = await Promise.all([
-        fetch('/api/emr/queue'),
-        fetch('/api/emr/queue/summary'),
-      ])
-
-      if (!queueResponse.ok || !summaryResponse.ok) {
-        throw new Error('Unable to retrieve EMR queue information.')
-      }
-
-      const queueData = await readResponse(queueResponse)
-      const summaryData = await readResponse(summaryResponse)
-
-      const receivedRecords = Array.isArray(queueData.records)
-        ? queueData.records as QueueRecord[]
-        : []
-
-      setRecords(receivedRecords)
-      setSummary(summaryData as unknown as QueueSummary)
-
-      setSelected((previous) => {
-        if (!previous) return null
-
-        return (
-          receivedRecords.find(
-            (record) => record.queue_id === previous.queue_id,
-          ) ?? null
-        )
-      })
-
+      const [qRes, sRes] = await Promise.all([fetch('/api/emr/queue'), fetch('/api/emr/queue/summary')])
+      if (!qRes.ok || !sRes.ok) throw new Error('Unable to retrieve EMR queue.')
+      const qData = await qRes.json()
+      const sData = await sRes.json()
+      const list: QueueRecord[] = Array.isArray(qData?.records) ? qData.records : []
+      setRecords(list)
+      setSummary(sData as QueueSummary)
+      setSelected((prev) => (prev ? list.find((r) => r.queue_id === prev.queue_id) ?? null : null))
       setError('')
-      setLastUpdated(new Date().toLocaleTimeString())
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Could not connect to the EMR queue.',
-      )
+      setError(err instanceof Error ? err.message : 'Unable to connect to EMR queue.')
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -129,462 +78,215 @@ export function EMRQueue() {
 
   useEffect(() => {
     void loadQueue()
-
-    const interval = window.setInterval(() => {
-      void loadQueue()
-    }, 15000)
-
-    return () => window.clearInterval(interval)
+    const id = window.setInterval(() => void loadQueue(), 15000)
+    return () => window.clearInterval(id)
   }, [loadQueue])
 
-  const filteredRecords = useMemo(() => {
-    if (filter === 'all') return records
+  useEffect(() => {
+    if (!selected) { setAuditHistory([]); return }
+    void fetch(`/api/emr/queue/${encodeURIComponent(selected.queue_id)}/history`)
+      .then((r) => (r.ok ? r.json() : { history: [] }))
+      .then((d) => setAuditHistory(Array.isArray(d?.history) ? d.history : []))
+      .catch(() => setAuditHistory([]))
+  }, [selected])
 
-    return records.filter((record) => record.status === filter)
-  }, [records, filter])
+  const filtered = useMemo(
+    () => (filter === 'all' ? records : records.filter((r) => r.status === filter)),
+    [records, filter],
+  )
 
-  const updateStatus = async (
-    record: QueueRecord,
-    action: QueueAction,
-  ) => {
-    if (busyRecord) return
-
-    setBusyRecord(record.queue_id)
-    setActionError('')
-
+  const runAction = async (record: QueueRecord, action: QueueAction) => {
+    if (busyId) return
+    setBusyId(record.queue_id)
+    setError('')
+    setNotice('')
     try {
-      const options: RequestInit = {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      }
-
-      if (action === 'fail') {
-        options.body = JSON.stringify({
-          error_message: 'Manually marked as failed for local demonstration.',
-        })
-      }
-
-      const response = await fetch(
-        `/api/emr/queue/${encodeURIComponent(record.queue_id)}/${action}`,
-        options,
-      )
-
-      const data = await readResponse(response)
-
-      if (!response.ok) {
-        const message =
-          typeof data.detail === 'string'
-            ? data.detail
-            : 'Queue status update failed.'
-
-        throw new Error(message)
-      }
-
+      const init: RequestInit = { method: 'POST', headers: { 'Content-Type': 'application/json' } }
+      if (action === 'fail') init.body = JSON.stringify({ error_message: 'Manually marked as failed.' })
+      const res = await fetch(`/api/emr/queue/${encodeURIComponent(record.queue_id)}/${action}`, init)
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : 'Queue action failed.')
+      setNotice(`Record ${record.queue_id.slice(0, 8)} updated via "${action}".`)
       await loadQueue()
     } catch (err) {
-      setActionError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to update queue status.',
-      )
+      setError(err instanceof Error ? err.message : 'Unable to update queue record.')
     } finally {
-      setBusyRecord(null)
+      setBusyId(null)
     }
   }
 
-  const copyPayload = async (payload: unknown) => {
-    try {
-      await navigator.clipboard.writeText(
-        JSON.stringify(payload ?? {}, null, 2),
-      )
-    } catch {
-      setActionError(
-        'Unable to copy payload. Check clipboard permissions.',
-      )
-    }
+  const counts: Record<Filter, number> = {
+    all: summary?.total_records ?? records.length,
+    pending: summary?.pending ?? 0,
+    processing: summary?.processing ?? 0,
+    synced: summary?.synced ?? 0,
+    failed: summary?.failed ?? 0,
   }
-
-  const metricCards = summary
-    ? [
-        ['Total Records', summary.total_records],
-        ['Pending', summary.pending],
-        ['Processing', summary.processing],
-        ['Synced', summary.synced],
-        ['Failed', summary.failed],
-        ['Patients', summary.patient_records],
-        ['Visits', summary.visit_records],
-      ] as const
-    : []
 
   return (
-    <section className="mx-auto max-w-7xl space-y-6 px-6 py-8">
-
-      {/* Header */}
-
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
-            Integration Management
-          </p>
-
-          <h2 className="mt-1 text-2xl font-bold text-slate-800">
-            EMR Integration Queue
-          </h2>
-
-          <p className="mt-1 text-sm text-slate-500">
-            Monitor, review and manage patient and visit records prepared
-            for EMR integration.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void loadQueue(true)}
-          disabled={refreshing}
-          className="rounded-lg bg-emerald-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {refreshing ? 'Refreshing...' : 'Refresh Queue'}
-        </button>
-      </div>
-
-      {/* Integration disclaimer */}
-
-      <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-        <strong>Integration status:</strong> Local queue management is
-        available. Records are not currently being transmitted to a live
-        Bahmni server. A record cannot be marked as successfully synced
-        without external confirmation.
-      </div>
-
-      {/* Errors */}
-
+    <section className="space-y-4">
       {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-        >
-          {error}
+        <div role="alert" className="flex items-center gap-2 rounded-[8px] border border-[var(--color-err-border)] bg-[var(--color-err-bg)] px-4 py-2.5 text-sm text-[var(--color-err)]">
+          <AlertIcon size={15} className="shrink-0" /><span>{error}</span>
+        </div>
+      )}
+      {notice && (
+        <div role="status" className="rounded-[8px] border border-[var(--color-ok-border)] bg-[var(--color-ok-bg)] px-4 py-2 text-xs font-medium text-[var(--color-ok)]">
+          {notice}
         </div>
       )}
 
-      {actionError && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-        >
-          {actionError}
-        </div>
-      )}
-
-      {/* Summary */}
-
-      {summary && (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-7">
-          {metricCards.map(([label, value]) => (
-            <div
-              key={label}
-              className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_360px]">
+        {/* Queue table */}
+        <div className="overflow-hidden rounded-[12px] border border-[var(--color-border)] bg-[var(--color-panel)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] px-4 py-3">
+            <div className="flex flex-wrap gap-1.5">
+              {(['all', 'pending', 'processing', 'synced', 'failed'] as Filter[]).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={filter === f}
+                  onClick={() => setFilter(f)}
+                  className={`h-7 rounded-[6px] border px-2.5 text-xs font-medium capitalize transition-colors ${
+                    filter === f
+                      ? 'border-[var(--color-accent-border)] bg-[var(--color-accent-soft)] font-semibold text-[var(--color-accent)]'
+                      : 'border-[var(--color-border)] bg-[var(--color-panel)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface)]'
+                  }`}
+                >
+                  {f} ({counts[f]})
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadQueue(true)}
+              disabled={refreshing}
+              className="inline-flex h-7 items-center gap-1 rounded-[6px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] px-2.5 text-xs font-medium text-[var(--color-text)] hover:bg-[var(--color-surface)] disabled:opacity-50"
             >
-              <p className="text-sm text-slate-500">
-                {label}
-              </p>
+              <RefreshIcon size={12} className={refreshing ? 'animate-spin' : ''} /> Refresh
+            </button>
+          </div>
 
-              <p className="mt-2 text-2xl font-bold text-slate-800">
-                {value ?? 0}
+          {loading ? (
+            <div className="px-6 py-12 text-center text-sm text-[var(--color-muted)]">Loading EMR sync queue…</div>
+          ) : filtered.length === 0 ? (
+            <div className="px-6 py-12 text-center">
+              <p className="text-sm font-medium text-[var(--color-text)]">No records in this queue filter</p>
+              <p className="mt-1 text-xs text-[var(--color-muted)]">
+                Auto-refreshes every 15 seconds. Live Bahmni transmission is currently disabled.
               </p>
             </div>
-          ))}
-        </div>
-      )}
-
-      {/* Filters */}
-
-      <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-bold text-slate-800">
-            Queue Records
-          </h3>
-
-          <p className="text-xs text-slate-500">
-            Auto-refreshes every 15 seconds
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {(
-            ['all', 'pending', 'processing', 'synced', 'failed'] as Filter[]
-          ).map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => setFilter(item)}
-              aria-pressed={filter === item}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold capitalize transition ${
-                filter === item
-                  ? 'bg-emerald-700 text-white'
-                  : 'border border-slate-200 bg-white text-slate-700 hover:border-emerald-500'
-              }`}
-            >
-              {item}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Queue table */}
-
-      {loading ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-slate-500">
-          Loading EMR records...
-        </div>
-      ) : filteredRecords.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
-          <p className="text-lg font-semibold text-slate-700">
-            No records found
-          </p>
-
-          <p className="mt-2 text-sm text-slate-500">
-            There are currently no records in this queue category.
-          </p>
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-          <table className="w-full min-w-[760px] text-left text-sm">
-
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-4">Record ID</th>
-                <th className="px-4 py-4">Type</th>
-                <th className="px-4 py-4">Created</th>
-                <th className="px-4 py-4">Status</th>
-                <th className="px-4 py-4">Retries</th>
-                <th className="px-4 py-4">Actions</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {filteredRecords.map((record) => {
-                const isBusy = busyRecord === record.queue_id
-
-                return (
-                  <tr
-                    key={record.queue_id}
-                    className="border-t border-slate-100 transition hover:bg-slate-50"
-                  >
-                    <td className="px-4 py-4 font-mono text-xs text-slate-700">
-                      {record.entity_id}
-                    </td>
-
-                    <td className="px-4 py-4 capitalize text-slate-700">
-                      {record.entity_type}
-                    </td>
-
-                    <td className="px-4 py-4 text-slate-500">
-                      {formatDate(record.created_at)}
-                    </td>
-
-                    <td className="px-4 py-4">
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${getStatusStyle(record.status)}`}
-                      >
-                        {record.status}
-                      </span>
-                    </td>
-
-                    <td className="px-4 py-4 font-semibold text-slate-700">
-                      {record.retry_count ?? 0}
-                    </td>
-
-                    <td className="space-x-3 whitespace-nowrap px-4 py-4">
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelected(record)
-                          setActionError('')
-                        }}
-                        className="font-semibold text-emerald-700 hover:underline"
-                      >
-                        Preview
-                      </button>
-
-                      {record.status === 'pending' && (
-                        <button
-                          type="button"
-                          disabled={isBusy || busyRecord !== null}
-                          onClick={() => void updateStatus(record, 'process')}
-                          className="font-semibold text-blue-700 hover:underline disabled:opacity-50"
-                        >
-                          {isBusy ? 'Working...' : 'Start'}
-                        </button>
-                      )}
-
-                      {record.status === 'processing' && (
-                        <button
-                          type="button"
-                          disabled={isBusy || busyRecord !== null}
-                          onClick={() => void updateStatus(record, 'fail')}
-                          className="font-semibold text-red-700 hover:underline disabled:opacity-50"
-                        >
-                          {isBusy ? 'Working...' : 'Mark Failed'}
-                        </button>
-                      )}
-
-                      {record.status === 'failed' && (
-                        <button
-                          type="button"
-                          disabled={isBusy || busyRecord !== null}
-                          onClick={() => void updateStatus(record, 'retry')}
-                          className="font-semibold text-emerald-700 hover:underline disabled:opacity-50"
-                        >
-                          {isBusy ? 'Working...' : 'Retry'}
-                        </button>
-                      )}
-
-                    </td>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[600px] border-collapse text-left text-[13px]">
+                <thead>
+                  <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface)] text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--color-muted)]">
+                    <th className="px-4 py-2.5">Queue ID</th>
+                    <th className="px-3 py-2.5">Entity</th>
+                    <th className="px-3 py-2.5">Retries</th>
+                    <th className="px-3 py-2.5">Status</th>
+                    <th className="px-4 py-2.5 text-right">Action</th>
                   </tr>
-                )
-              })}
-            </tbody>
-
-          </table>
-        </div>
-      )}
-
-      {/* Last updated */}
-
-      {lastUpdated && (
-        <p className="text-right text-xs text-slate-400">
-          Last updated: {lastUpdated}
-        </p>
-      )}
-
-      {/* Payload preview */}
-
-      {selected && (
-        <div className="space-y-5 rounded-xl border border-emerald-200 bg-white p-5 shadow-sm">
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
-                Record Details
-              </p>
-
-              <h3 className="mt-1 text-lg font-bold text-slate-800">
-                EMR Payload Preview
-              </h3>
-
-              <p className="mt-1 text-sm text-slate-500">
-                {selected.entity_type} · {selected.entity_id}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setSelected(null)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              Close
-            </button>
-          </div>
-
-          {/* Record metadata */}
-
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-
-            <div className="rounded-lg bg-slate-50 p-3">
-              <p className="text-xs text-slate-500">Queue ID</p>
-              <p className="mt-1 break-all font-mono text-xs text-slate-800">
-                {selected.queue_id}
-              </p>
-            </div>
-
-            <div className="rounded-lg bg-slate-50 p-3">
-              <p className="text-xs text-slate-500">Current Status</p>
-              <span
-                className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-semibold capitalize ${getStatusStyle(selected.status)}`}
-              >
-                {selected.status}
-              </span>
-            </div>
-
-            <div className="rounded-lg bg-slate-50 p-3">
-              <p className="text-xs text-slate-500">Retry Count</p>
-              <p className="mt-1 font-bold text-slate-800">
-                {selected.retry_count ?? 0}
-              </p>
-            </div>
-
-            <div className="rounded-lg bg-slate-50 p-3">
-              <p className="text-xs text-slate-500">Last Updated</p>
-              <p className="mt-1 text-xs text-slate-800">
-                {formatDate(selected.updated_at)}
-              </p>
-            </div>
-
-          </div>
-
-          {/* Disclaimer */}
-
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-            <strong>Preview only:</strong> This is a locally mapped JSON
-            representation. It is not a confirmed Bahmni API payload and
-            has not been transmitted externally.
-          </div>
-
-          {/* Mapped payload */}
-
-          <div>
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-              <h4 className="font-semibold text-slate-700">
-                Standardized Mapped Payload
-              </h4>
-
-              <button
-                type="button"
-                onClick={() => void copyPayload(selected.mapped_payload)}
-                className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800"
-              >
-                Copy JSON
-              </button>
-            </div>
-
-            <pre className="max-h-96 overflow-auto rounded-lg bg-slate-950 p-4 text-xs leading-6 text-emerald-300">
-              {JSON.stringify(selected.mapped_payload ?? {}, null, 2)}
-            </pre>
-          </div>
-
-          {/* Original payload */}
-
-          <details className="rounded-lg border border-slate-200 p-4">
-            <summary className="cursor-pointer font-semibold text-slate-700">
-              View Original Application Payload
-            </summary>
-
-            <pre className="mt-3 max-h-80 overflow-auto rounded-lg bg-slate-950 p-4 text-xs leading-6 text-sky-300">
-              {JSON.stringify(selected.payload ?? {}, null, 2)}
-            </pre>
-          </details>
-
-          {/* Error information */}
-
-          {selected.error_message && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-4">
-              <h4 className="font-semibold text-red-800">
-                Queue Error Information
-              </h4>
-
-              <p className="mt-2 break-words text-sm text-red-700">
-                {selected.error_message}
-              </p>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-border)]">
+                  {filtered.map((rec) => {
+                    const isSelected = selected?.queue_id === rec.queue_id
+                    const isBusy = busyId === rec.queue_id
+                    return (
+                      <tr key={rec.queue_id} className={isSelected ? 'bg-[var(--color-accent-soft)]' : 'hover:bg-[var(--color-surface)]/50'}>
+                        <td className="font-mono-num px-4 py-3 text-xs font-medium">{rec.queue_id.slice(0, 10)}</td>
+                        <td className="px-3 py-3 text-xs capitalize">
+                          {rec.entity_type} · <span className="font-mono-num text-[var(--color-muted)]">{rec.entity_id.slice(0, 10)}</span>
+                        </td>
+                        <td className="font-mono-num px-3 py-3 text-xs">{rec.retry_count ?? 0}</td>
+                        <td className="px-3 py-3">
+                          <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${statusBadgeClass(rec.status)}`}>
+                            {rec.status}
+                          </span>
+                        </td>
+                        <td className="space-x-1.5 whitespace-nowrap px-4 py-3 text-right">
+                          <button type="button" onClick={() => setSelected(rec)} className="h-7 rounded-[6px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] px-2.5 text-xs font-medium hover:bg-[var(--color-surface)]">
+                            Inspect
+                          </button>
+                          {rec.status === 'pending' && (
+                            <button type="button" disabled={isBusy} onClick={() => void runAction(rec, 'process')} className="h-7 rounded-[6px] border border-[var(--color-accent-border)] bg-[var(--color-accent-soft)] px-2.5 text-xs font-semibold text-[var(--color-accent)] disabled:opacity-50">
+                              Start
+                            </button>
+                          )}
+                          {rec.status === 'processing' && (
+                            <button type="button" disabled={isBusy} onClick={() => void runAction(rec, 'fail')} className="h-7 rounded-[6px] border border-[var(--color-err-border)] bg-[var(--color-err-bg)] px-2.5 text-xs font-semibold text-[var(--color-err)] disabled:opacity-50">
+                              Mark Failed
+                            </button>
+                          )}
+                          {rec.status === 'failed' && (
+                            <button type="button" disabled={isBusy} onClick={() => void runAction(rec, 'retry')} className="h-7 rounded-[6px] border border-[var(--color-ok-border)] bg-[var(--color-ok-bg)] px-2.5 text-xs font-semibold text-[var(--color-ok)] disabled:opacity-50">
+                              Retry
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
-
         </div>
-      )}
 
+        {/* Payload & Audit Inspector */}
+        <div className="overflow-hidden rounded-[12px] border border-[var(--color-border)] bg-[var(--color-panel)]">
+          <div className="flex items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
+            <h3 className="text-[13px] font-semibold text-[var(--color-text)]">Record Inspector</h3>
+            {selected && (
+              <button type="button" onClick={() => setSelected(null)} className="text-[var(--color-muted)] hover:text-[var(--color-text)]" aria-label="Close inspector">
+                <CloseIcon size={14} />
+              </button>
+            )}
+          </div>
+
+          {!selected ? (
+            <div className="p-5 text-xs leading-relaxed text-[var(--color-muted)]">
+              Select a queue record to inspect its mapped Bahmni JSON payload and audit trail.
+              <div className="mt-4 rounded-[7px] border border-[var(--color-warn-border)] bg-[var(--color-warn-bg)] p-3 text-[11.5px] text-[var(--color-warn)]">
+                Live Bahmni transmission is inactive. Records stay in local SQLite queue management until a server is configured in <span className="font-mono-num">.env</span>.
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4 p-4 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-[var(--color-text)]">Mapped Payload</span>
+                <button
+                  type="button"
+                  onClick={() => void navigator.clipboard.writeText(JSON.stringify(selected.mapped_payload ?? {}, null, 2)).then(() => setNotice('Mapped JSON copied to clipboard.')).catch(() => setError('Clipboard copy failed.'))}
+                  className="rounded-[6px] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2.5 py-1 text-[11px] font-medium hover:border-[var(--color-accent)]"
+                >
+                  Copy JSON
+                </button>
+              </div>
+              <pre className="font-mono-num max-h-56 overflow-auto rounded-[8px] border border-[var(--color-border)] bg-[#0b1116] p-3 text-[11px] leading-relaxed text-[#7dd3c8]">
+                {JSON.stringify(selected.mapped_payload ?? {}, null, 2)}
+              </pre>
+              {selected.error_message && (
+                <div className="rounded-[7px] border border-[var(--color-err-border)] bg-[var(--color-err-bg)] p-2.5 text-[var(--color-err)]">
+                  {selected.error_message}
+                </div>
+              )}
+              {auditHistory.length > 0 && (
+                <div>
+                  <p className="mb-1.5 font-semibold text-[var(--color-text)]">Audit History ({auditHistory.length})</p>
+                  <div className="space-y-1.5">
+                    {auditHistory.map((ev) => (
+                      <div key={ev.audit_id} className="rounded-[6px] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[11px]">
+                        <span className="font-semibold capitalize">{ev.action}</span>: {ev.previous_status ?? 'none'} → {ev.new_status}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
     </section>
   )
 }

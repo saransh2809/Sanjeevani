@@ -1,10 +1,17 @@
-import { useMemo, useState } from 'react'
+﻿import { useCallback, useMemo, useState } from 'react'
 import { sendToLLM } from '../api/chat'
 import type { AttachmentItem, ChatMessage } from '../types/chat'
 import { useLanguage } from '../i18n/LanguageContext'
 
 const createId = () =>
   `${Date.now()}-${Math.random().toString(16).slice(2)}`
+
+function formatTime() {
+  return new Date().toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
 
 export function useChat() {
   const { language } = useLanguage()
@@ -13,11 +20,9 @@ export function useChat() {
     {
       id: createId(),
       role: 'assistant',
-      content: 'Hello. I can help summarize symptoms, answer care questions, and organize your next steps.',
-      timestamp: new Date().toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
+      content:
+        'Hello. I can help summarize symptoms, answer care questions, and organize your next steps.',
+      timestamp: formatTime(),
       attachments: [],
     },
   ])
@@ -27,56 +32,57 @@ export function useChat() {
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
 
-  const sendMessage = async () => {
-    const trimmed = inputText.trim()
+  const sendMessage = useCallback(
+    async (overrideText?: string) => {
+      const trimmed = (overrideText ?? inputText).trim()
+      const currentAttachments = overrideText ? [] : attachments
 
-    if (!trimmed && attachments.length === 0) return
+      if (!trimmed && currentAttachments.length === 0) return
 
-    const userMessage: ChatMessage = {
-      id: createId(),
-      role: 'user',
-      content: trimmed,
-      timestamp: new Date().toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-      attachments: attachments.map((attachment) => ({ ...attachment })),
-    }
+      const userMessage: ChatMessage = {
+        id: createId(),
+        role: 'user',
+        content: trimmed,
+        timestamp: formatTime(),
+        attachments: currentAttachments.map((attachment) => ({ ...attachment })),
+      }
 
-    setMessages((previous) => [...previous, userMessage])
-    setInputText('')
-    setAttachments([])
-    setErrorMessage('')
-    setIsLoading(true)
+      const nextMessages = [...messages, userMessage]
 
-    try {
-      const reply = await sendToLLM(
-        [...messages, userMessage],
-        language
-      )
+      setMessages(nextMessages)
+      if (!overrideText) {
+        setInputText('')
+        setAttachments([])
+      }
+      setErrorMessage('')
+      setIsLoading(true)
 
-      setMessages((previous) => [
-        ...previous,
-        {
-          id: createId(),
-          role: 'assistant',
-          content: reply,
-          timestamp: new Date().toLocaleTimeString([], {
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
-          attachments: [],
-        },
-      ])
-    } catch (error) {
-      setErrorMessage(
-        'The care assistant is temporarily unavailable. Please try again in a moment.'
-      )
-      console.error(error)
-    } finally {
-      setIsLoading(false)
-    }
-  }
+      try {
+        const reply = await sendToLLM(nextMessages, language)
+
+        setMessages((previous) => [
+          ...previous,
+          {
+            id: createId(),
+            role: 'assistant',
+            content: reply,
+            timestamp: formatTime(),
+            attachments: [],
+          },
+        ])
+      } catch (error) {
+        setErrorMessage(
+          language === 'hi'
+            ? 'स्वास्थ्य सहायक अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद प्रयास करें।'
+            : 'The care assistant is temporarily unavailable. Please try again in a moment.',
+        )
+        console.error(error)
+      } finally {
+        setIsLoading(false)
+      }
+    },
+    [attachments, inputText, language, messages],
+  )
 
   return useMemo(
     () => ({
@@ -89,6 +95,6 @@ export function useChat() {
       errorMessage,
       sendMessage,
     }),
-    [attachments, errorMessage, inputText, isLoading, messages, language],
+    [attachments, errorMessage, inputText, isLoading, messages, sendMessage],
   )
 }

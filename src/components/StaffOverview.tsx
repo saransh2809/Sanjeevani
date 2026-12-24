@@ -1,188 +1,128 @@
-import { useCallback, useEffect, useState } from 'react'
+﻿import { useCallback, useEffect, useState } from 'react'
+import { AlertIcon, RefreshIcon } from './Icons'
 
-interface QueueRecord {
-  id?: number
-  status?: string
-  record_type?: string
-  created_at?: string
-}
-
-interface DashboardStats {
+interface QueueStats {
   total: number
   pending: number
+  processing: number
   synced: number
   failed: number
 }
 
 export function StaffOverview() {
-  const [stats, setStats] = useState<DashboardStats>({
-    total: 0,
-    pending: 0,
-    synced: 0,
-    failed: 0,
-  })
-
-  const [activities, setActivities] = useState<QueueRecord[]>([])
+  const [stats, setStats] = useState<QueueStats>({ total: 0, pending: 0, processing: 0, synced: 0, failed: 0 })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const loadDashboard = useCallback(async () => {
+  const loadOverview = useCallback(async () => {
     setLoading(true)
     setError('')
-
     try {
       const response = await fetch('/api/emr/queue')
-
-      if (!response.ok) {
-        throw new Error('Unable to load EMR queue')
-      }
-
+      if (!response.ok) throw new Error('Unable to load EMR queue.')
       const data = await response.json()
-
-      const records: QueueRecord[] = Array.isArray(data)
+      const records: Array<{ status?: string }> = Array.isArray(data)
         ? data
-        : Array.isArray(data.items)
-          ? data.items
-          : Array.isArray(data.queue)
-            ? data.queue
-            : []
-
-      const pending = records.filter(
-        (record) => record.status?.toLowerCase() === 'pending',
-      ).length
-
-      const synced = records.filter(
-        (record) => record.status?.toLowerCase() === 'synced',
-      ).length
-
-      const failed = records.filter(
-        (record) => record.status?.toLowerCase() === 'failed',
-      ).length
+        : Array.isArray(data?.records)
+          ? data.records
+          : []
 
       setStats({
         total: records.length,
-        pending,
-        synced,
-        failed,
+        pending: records.filter((r) => r.status?.toLowerCase() === 'pending').length,
+        processing: records.filter((r) => r.status?.toLowerCase() === 'processing').length,
+        synced: records.filter((r) => r.status?.toLowerCase() === 'synced').length,
+        failed: records.filter((r) => r.status?.toLowerCase() === 'failed').length,
       })
-
-      setActivities(records.slice(-5).reverse())
     } catch {
-      setError('Could not load dashboard information. Check the backend connection.')
+      setError('Could not load local EMR queue metrics. Verify the FastAPI backend is running.')
     } finally {
       setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    void loadDashboard()
-  }, [loadDashboard])
-
-  const cards = [
-    {
-      title: 'Total EMR Records',
-      value: stats.total,
-      icon: '📋',
-    },
-    {
-      title: 'Pending Sync',
-      value: stats.pending,
-      icon: '⏳',
-    },
-    {
-      title: 'Successfully Synced',
-      value: stats.synced,
-      icon: '✓',
-    },
-    {
-      title: 'Failed Records',
-      value: stats.failed,
-      icon: '⚠',
-    },
-  ]
+    void loadOverview()
+  }, [loadOverview])
 
   return (
-    <section className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">Staff Dashboard Overview</h2>
-          <p className="text-sm text-(--color-muted)">
-            Monitor patient record integration and EMR activity.
+          <p className="font-mono-num text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--color-muted)]">
+            Clinical Workspace
+          </p>
+          <h1 className="mt-1 text-[26px] font-semibold tracking-[-0.025em] text-[var(--color-text)]">
+            Staff Dashboard
+          </h1>
+          <p className="mt-0.5 text-[13.5px] text-[var(--color-text-secondary)]">
+            Look up registered patients, capture triage vitals, and track local EMR queue status.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => void loadDashboard()}
+          onClick={() => void loadOverview()}
           disabled={loading}
-          className="rounded-lg border border-(--color-border) px-4 py-2 text-sm font-medium hover:opacity-75 disabled:opacity-50"
+          className="inline-flex h-9 items-center gap-1.5 rounded-[7px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-surface)] disabled:opacity-50"
         >
-          ↻ {loading ? 'Loading...' : 'Refresh'}
+          <RefreshIcon size={13} className={loading ? 'animate-spin' : ''} />
+          <span>{loading ? 'Refreshing…' : 'Refresh Metrics'}</span>
         </button>
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {error}
+        <div role="alert" className="flex items-center gap-2 rounded-[8px] border border-[var(--color-err-border)] bg-[var(--color-err-bg)] px-4 py-2.5 text-sm text-[var(--color-err)]">
+          <AlertIcon size={15} className="shrink-0" /><span>{error}</span>
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map((card) => (
-          <div
-            key={card.title}
-            className="rounded-xl border border-(--color-border) bg-(--color-panel) p-5 shadow-sm"
-          >
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-(--color-muted)">{card.title}</p>
-              <span className="text-2xl">{card.icon}</span>
-            </div>
-
-            <p className="mt-3 text-3xl font-bold">
-              {loading ? '—' : card.value}
-            </p>
+      {/* 4-column hairline KPI strip */}
+      <div className="grid grid-cols-2 divide-x divide-y divide-[var(--color-border)] overflow-hidden rounded-[12px] border border-[var(--color-border)] bg-[var(--color-panel)] lg:grid-cols-4 lg:divide-y-0">
+        <div className="px-5 py-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-[var(--color-muted)]">Total Queue Records</span>
+            <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--color-text-secondary)]">Local</span>
           </div>
-        ))}
-      </div>
-
-      <div className="rounded-xl border border-(--color-border) bg-(--color-panel) p-5">
-        <h3 className="mb-4 text-lg font-bold">Recent EMR Activity</h3>
-
-        {loading ? (
-          <p className="text-sm text-(--color-muted)">Loading activity...</p>
-        ) : activities.length === 0 ? (
-          <p className="text-sm text-(--color-muted)">
-            No EMR activity available yet.
+          <p className="tabular-nums mt-2 text-3xl font-semibold tracking-[-0.03em] text-[var(--color-text)]">
+            {loading ? '—' : stats.total}
           </p>
-        ) : (
-          <div className="space-y-3">
-            {activities.map((record, index) => (
-              <div
-                key={record.id ?? index}
-                className="flex flex-wrap items-center justify-between gap-3 border-b border-(--color-border) pb-3 last:border-0"
-              >
-                <div>
-                  <p className="font-medium">
-                    {record.record_type || 'EMR Record'}
-                  </p>
-                  <p className="text-xs text-(--color-muted)">
-                    Record ID: {record.id ?? 'N/A'}
-                  </p>
-                </div>
+          <p className="mt-0.5 text-[11.5px] text-[var(--color-muted)]">Patients &amp; visits queued</p>
+        </div>
 
-                <span className="rounded-full bg-(--color-bg) px-3 py-1 text-xs font-semibold">
-                  {record.status || 'Unknown'}
-                </span>
-              </div>
-            ))}
+        <div className="px-5 py-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-[var(--color-muted)]">Pending Sync</span>
+            <span className="h-2 w-2 rounded-full bg-[var(--color-warn)]" />
           </div>
-        )}
-      </div>
+          <p className="tabular-nums mt-2 text-3xl font-semibold tracking-[-0.03em] text-[var(--color-warn)]">
+            {loading ? '—' : stats.pending}
+          </p>
+          <p className="mt-0.5 text-[11.5px] text-[var(--color-muted)]">Awaiting Bahmni connection</p>
+        </div>
 
-      <p className="text-xs text-(--color-muted)">
-        Note: These statistics represent the local EMR synchronization queue,
-        not the total number of registered patients or confirmed live Bahmni records.
-      </p>
+        <div className="px-5 py-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-[var(--color-muted)]">Synced Successfully</span>
+            <span className="h-2 w-2 rounded-full bg-[var(--color-ok)]" />
+          </div>
+          <p className="tabular-nums mt-2 text-3xl font-semibold tracking-[-0.03em] text-[var(--color-ok)]">
+            {loading ? '—' : stats.synced}
+          </p>
+          <p className="mt-0.5 text-[11.5px] text-[var(--color-muted)]">Confirmed records</p>
+        </div>
+
+        <div className="px-5 py-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-[var(--color-muted)]">Failed Sync</span>
+            <span className="h-2 w-2 rounded-full bg-[var(--color-err)]" />
+          </div>
+          <p className="tabular-nums mt-2 text-3xl font-semibold tracking-[-0.03em] text-[var(--color-err)]">
+            {loading ? '—' : stats.failed}
+          </p>
+          <p className="mt-0.5 text-[11.5px] text-[var(--color-muted)]">Eligible for retry</p>
+        </div>
+      </div>
     </section>
   )
 }

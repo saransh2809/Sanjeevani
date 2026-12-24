@@ -1,283 +1,97 @@
-import { useLanguage } from '../i18n/LanguageContext'
+﻿import { useLanguage } from '../i18n/LanguageContext'
+import {
+  ArrowRightIcon, GlobeIcon, LockIcon, MessageIcon, SearchIcon,
+  ShieldIcon, StopIcon, UserPlusIcon, VolumeIcon,
+} from './Icons'
 
 type KioskAction = 'new' | 'existing' | 'help'
 
 interface KioskHomeProps {
   onSelect: (action: KioskAction) => void
+  onSpeak?: () => void
+  onStopSpeak?: () => void
+  isSpeaking?: boolean
 }
 
-function MedicalIcon({ type }: { type: KioskAction }) {
-  const common = {
-    width: 34,
-    height: 34,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 1.7,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-  }
-
-  if (type === 'new') {
-    return (
-      <svg {...common}>
-        <circle cx="9" cy="8" r="3.5" />
-        <path d="M3 20v-1.5A5.5 5.5 0 0 1 8.5 13h1" />
-        <path d="M18 12v8M14 16h8" />
-      </svg>
-    )
-  }
-
-  if (type === 'existing') {
-    return (
-      <svg {...common}>
-        <circle cx="10" cy="8" r="3.5" />
-        <path d="M3 20v-1.5A5.5 5.5 0 0 1 8.5 13h3A5.5 5.5 0 0 1 17 18.5V20" />
-        <path d="M19 8v6M16 11h6" />
-      </svg>
-    )
-  }
-
-  return (
-    <svg {...common}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M9.5 9a2.6 2.6 0 1 1 4.5 1.8c-1.2 1.1-2 1.5-2 3.2" />
-      <path d="M12 17.5v.1" />
-    </svg>
-  )
-}
-
-export function KioskHome({ onSelect }: KioskHomeProps) {
+export function KioskHome({ onSelect, onSpeak, onStopSpeak, isSpeaking = false }: KioskHomeProps) {
   const { language } = useLanguage()
-  const hindi = language === 'hi'
+  const hi = language === 'hi'
 
-  const services: {
-    id: KioskAction
-    number: string
-    title: string
-    subtitle: string
-    description: string
-    action: string
-  }[] = [
+  const services = [
     {
-      id: 'new',
-      number: '01',
-      title: hindi ? 'नया पंजीकरण' : 'New Registration',
-      subtitle: hindi ? 'पहली बार आ रहे हैं?' : 'First time visiting?',
-      description: hindi
-        ? 'अपनी जानकारी दर्ज करके स्वास्थ्य सेवा के लिए पंजीकरण करें।'
-        : 'Register your details to access healthcare services and create your patient record.',
-      action: hindi ? 'पंजीकरण शुरू करें' : 'Start Registration',
+      id: 'new' as KioskAction, code: '01', tag: hi ? 'पहली बार' : 'FIRST VISIT',
+      title: hi ? 'नया मरीज पंजीकरण' : 'New Patient Registration',
+      description: hi ? 'अपना नाम, उम्र, लिंग, गाँव और मोबाइल नंबर दर्ज करके नई मरीज आईडी बनाएं।' : 'Create a patient ID using your name, age, gender, village, and mobile number.',
+      icon: UserPlusIcon, featured: true,
     },
     {
-      id: 'existing',
-      number: '02',
-      title: hindi ? 'मौजूदा मरीज' : 'Existing Patient',
-      subtitle: hindi ? 'पहले से पंजीकृत हैं?' : 'Already registered?',
-      description: hindi
-        ? 'अपने मोबाइल नंबर से अपना मौजूदा मरीज रिकॉर्ड खोजें।'
-        : 'Find your existing patient record using your registered mobile number.',
-      action: hindi ? 'रिकॉर्ड खोजें' : 'Find My Record',
+      id: 'existing' as KioskAction, code: '02', tag: hi ? 'पुनः आगमन' : 'RETURNING',
+      title: hi ? 'मौजूदा मरीज रिकॉर्ड' : 'Existing Patient Lookup',
+      description: hi ? 'अपने पंजीकृत 10 अंकों के मोबाइल नंबर से अपना प्रोफ़ाइल और क्यूआर कार्ड देखें।' : 'Retrieve your profile and patient QR card using your 10-digit mobile number.',
+      icon: SearchIcon, featured: false,
     },
     {
-      id: 'help',
-      number: '03',
-      title: hindi ? 'स्वास्थ्य सहायता' : 'Healthcare Assistance',
-      subtitle: hindi ? 'मदद चाहिए?' : 'Need some guidance?',
-      description: hindi
-        ? 'स्वास्थ्य संबंधी सामान्य जानकारी और सहायता प्राप्त करें।'
-        : 'Get guidance and access general healthcare information through our digital assistant.',
-      action: hindi ? 'सहायता प्राप्त करें' : 'Get Assistance',
+      id: 'help' as KioskAction, code: '03', tag: hi ? 'सहायता' : 'GUIDANCE',
+      title: hi ? 'स्वास्थ्य सहायक' : 'Healthcare Assistant',
+      description: hi ? 'लिखकर या आवाज़ से स्वास्थ्य और पंजीकरण संबंधी सामान्य जानकारी प्राप्त करें।' : 'Ask general health and intake questions by typing or using voice input.',
+      icon: MessageIcon, featured: false,
     },
   ]
 
   return (
-    <div className="w-full space-y-8 pb-6">
-      <section className="relative isolate overflow-hidden rounded-[30px] border border-[var(--color-border)] bg-[var(--color-panel)] shadow-[var(--shadow-soft)]">
-        <div className="absolute -right-20 -top-28 h-80 w-80 rounded-full bg-[var(--color-accent)] opacity-[0.09] blur-3xl" />
-        <div className="absolute -bottom-32 right-36 h-72 w-72 rounded-full bg-cyan-400 opacity-[0.07] blur-3xl" />
-
-        <div className="relative grid items-center gap-8 px-6 py-10 sm:px-10 sm:py-14 lg:grid-cols-[1.3fr_0.7fr] lg:px-14">
-          <div className="max-w-2xl">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[var(--color-accent)]/30 bg-[var(--color-accent)]/10 px-4 py-2 text-xs font-bold tracking-wide text-[var(--color-accent)]">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              {hindi ? 'सामुदायिक स्वास्थ्य सेवा' : 'COMMUNITY HEALTHCARE SERVICES'}
-            </div>
-
-            <p className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-[var(--color-muted)]">
-              {hindi ? 'स्वागत है' : 'WELCOME TO KIOSKSCONNECT'}
+    <div className="flex flex-1 flex-col justify-center py-4 lg:py-8">
+      <div className="grid items-stretch gap-8 lg:grid-cols-[1.08fr_0.92fr] lg:gap-12">
+        <div className="flex min-w-0 flex-col justify-between py-2">
+          <div>
+            <p className="font-mono-num mb-5 flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-ok)]" />
+              {hi ? 'प्राथमिक स्वास्थ्य केंद्र · स्वयं-सेवा चेक-इन' : 'Primary Health Centre · Self-Service Check-In'}
             </p>
-
-            <h1 className="max-w-xl text-4xl font-black leading-[1.12] tracking-tight text-[var(--color-text)] sm:text-5xl lg:text-[58px]">
-              {hindi ? (
-                <>
-                  स्वास्थ्य सेवा,
-                  <span className="block text-[var(--color-accent)]">
-                    अब और आसान।
-                  </span>
-                </>
-              ) : (
-                <>
-                  Healthcare,
-                  <span className="block text-[var(--color-accent)]">
-                    made simpler.
-                  </span>
-                </>
-              )}
+            <h1 className="max-w-[560px] text-balance text-3xl font-semibold leading-[1.08] tracking-[-0.035em] text-[var(--color-text)] sm:text-[48px]">
+              {hi ? (<>मरीज पंजीकरण,<br />अब स्पष्ट और सरल।</>) : (<>Patient registration,<br />made clear and simple.</>)}
             </h1>
-
-            <p className="mt-6 max-w-lg text-base leading-8 text-[var(--color-muted)] sm:text-lg">
-              {hindi
-                ? 'आपकी स्वास्थ्य यात्रा का पहला कदम यहीं से शुरू होता है। पंजीकरण करें, अपना रिकॉर्ड खोजें या सहायता प्राप्त करें।'
-                : 'Your journey towards better healthcare starts here. Register, access your patient record, or get the assistance you need.'}
+            <p className="mt-5 max-w-[480px] text-base leading-[1.65] text-[var(--color-text-secondary)]">
+              {hi ? 'नया मरीज प्रोफ़ाइल बनाएं, मोबाइल नंबर से अपना रिकॉर्ड खोजें, या हिंदी अथवा अंग्रेज़ी में स्वास्थ्य सहायक से मार्गदर्शन लें।' : 'Start a new patient profile, look up your existing record with your mobile number, or ask the digital assistant for guidance in English or Hindi.'}
             </p>
-          </div>
-
-          <div className="relative mx-auto flex h-64 w-64 items-center justify-center sm:h-72 sm:w-72">
-            <div className="absolute inset-0 rounded-full border border-[var(--color-accent)]/20" />
-            <div className="absolute inset-5 rounded-full border border-dashed border-[var(--color-accent)]/30" />
-            <div className="absolute inset-10 rounded-full bg-[var(--color-accent)]/10" />
-
-            <div className="relative flex h-36 w-36 items-center justify-center rounded-[34px] border border-[var(--color-accent)]/20 bg-[var(--color-panel)] text-[var(--color-accent)] shadow-2xl sm:h-40 sm:w-40">
-              <svg viewBox="0 0 100 100" className="h-24 w-24" fill="none">
-                <path
-                  d="M50 12V88M12 50H88"
-                  stroke="currentColor"
-                  strokeWidth="19"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </div>
-
-            <div className="absolute right-1 top-12 flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] text-2xl shadow-xl">
-              ♡
-            </div>
-
-            <div className="absolute bottom-8 left-0 flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--color-border)] bg-[var(--color-panel)] text-2xl shadow-xl">
-              +
-            </div>
-
-            <div className="absolute bottom-4 right-7 rounded-xl border border-[var(--color-border)] bg-[var(--color-panel)] px-3 py-2 text-xs font-bold text-[var(--color-accent)] shadow-lg">
-              Patient First
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={() => onSelect('new')} className="inline-flex h-11 items-center gap-2 rounded-[7px] bg-[var(--color-accent)] px-5 text-sm font-semibold text-[var(--color-accent-fg)] transition-colors hover:bg-[var(--color-accent-strong)]">
+                <span>{hi ? 'नया पंजीकरण शुरू करें' : 'Start New Registration'}</span>
+                <ArrowRightIcon size={15} />
+              </button>
+              <button type="button" onClick={() => (isSpeaking ? onStopSpeak?.() : onSpeak?.())} className="inline-flex h-11 items-center gap-2 rounded-[7px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] px-4 text-sm font-medium text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface)]">
+                {isSpeaking ? <StopIcon size={14} /> : <VolumeIcon size={15} />}
+                <span>{isSpeaking ? (hi ? 'आवाज़ बंद करें' : 'Stop Instructions') : (hi ? 'निर्देश सुनें' : 'Listen to Instructions')}</span>
+              </button>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section className="space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="mb-2 text-xs font-bold uppercase tracking-[0.22em] text-[var(--color-accent)]">
-              {hindi ? 'हमारी सेवाएं' : 'GET STARTED'}
-            </p>
-
-            <h2 className="text-2xl font-extrabold tracking-tight text-[var(--color-text)] sm:text-3xl">
-              {hindi ? 'आपको किस सेवा की आवश्यकता है?' : 'How can we help you today?'}
-            </h2>
-
-            <p className="mt-2 text-sm text-[var(--color-muted)]">
-              {hindi
-                ? 'आगे बढ़ने के लिए नीचे एक विकल्प चुनें।'
-                : 'Choose a service below to continue.'}
-            </p>
-          </div>
-
-          <span className="hidden rounded-full border border-[var(--color-border)] px-4 py-2 text-xs font-semibold text-[var(--color-muted)] sm:block">
-            3 SERVICES AVAILABLE
-          </span>
-        </div>
-
-        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {services.map((service) => (
-            <button
-              key={service.id}
-              type="button"
-              onClick={() => onSelect(service.id)}
-              className="group relative flex min-h-[285px] flex-col overflow-hidden rounded-[24px] border border-[var(--color-border)] bg-[var(--color-panel)] p-6 text-left shadow-sm transition duration-300 hover:-translate-y-2 hover:border-[var(--color-accent)] hover:shadow-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-accent)] sm:p-7"
-            >
-              <div className="absolute -right-12 -top-12 h-36 w-36 rounded-full bg-[var(--color-accent)] opacity-0 blur-2xl transition group-hover:opacity-[0.12]" />
-
-              <div className="relative flex items-start justify-between">
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--color-accent)]/10 text-[var(--color-accent)] transition duration-300 group-hover:scale-110 group-hover:bg-[var(--color-accent)] group-hover:text-white">
-                  <MedicalIcon type={service.id} />
-                </div>
-
-                <span className="text-sm font-bold tracking-widest text-[var(--color-muted)] opacity-60">
-                  {service.number}
-                </span>
-              </div>
-
-              <div className="relative mt-7">
-                <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--color-accent)]">
-                  {service.subtitle}
-                </p>
-
-                <h3 className="text-xl font-extrabold text-[var(--color-text)]">
-                  {service.title}
-                </h3>
-
-                <p className="mt-3 text-sm leading-7 text-[var(--color-muted)]">
-                  {service.description}
-                </p>
-              </div>
-
-              <div className="relative mt-auto flex items-center justify-between border-t border-[var(--color-border)] pt-5">
-                <span className="text-sm font-bold text-[var(--color-accent)]">
-                  {service.action}
-                </span>
-
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--color-surface)] text-lg text-[var(--color-accent)] transition group-hover:translate-x-1 group-hover:bg-[var(--color-accent)] group-hover:text-white">
-                  →
-                </span>
-              </div>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="grid gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:grid-cols-3 sm:p-6">
-        <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-panel)] text-xl">
-            🔒
-          </span>
-          <div>
-            <p className="text-sm font-bold text-[var(--color-text)]">
-              {hindi ? 'गोपनीयता का ध्यान' : 'Privacy Conscious'}
-            </p>
-            <p className="mt-1 text-xs text-[var(--color-muted)]">
-              {hindi ? 'आपकी जानकारी सुरक्षित रखें' : 'Responsible information handling'}
-            </p>
+          <div className="mt-10 grid grid-cols-1 gap-4 border-t border-[var(--color-border)] pt-5 sm:grid-cols-3">
+            <div><p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--color-text)]"><LockIcon size={14} className="text-[var(--color-accent)]" />{hi ? 'निजता सर्वोपरि' : 'Private by design'}</p><p className="mt-0.5 text-xs text-[var(--color-muted)]">{hi ? 'स्थानीय SQLite संग्रहण' : 'Local SQLite record storage'}</p></div>
+            <div><p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--color-text)]"><GlobeIcon size={14} className="text-[var(--color-accent)]" />{hi ? 'द्विभाषी सुविधा' : 'Bilingual UI'}</p><p className="mt-0.5 text-xs text-[var(--color-muted)]">{hi ? 'हिंदी और अंग्रेज़ी' : 'English and Hindi support'}</p></div>
+            <div><p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--color-text)]"><ShieldIcon size={14} className="text-[var(--color-accent)]" />{hi ? 'EMR एकीकरण तैयार' : 'Bahmni-ready'}</p><p className="mt-0.5 text-xs text-[var(--color-muted)]">{hi ? 'संरचित सिंक कतार' : 'Structured EMR sync queue'}</p></div>
           </div>
         </div>
-
-        <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-panel)] text-xl">
-            🌐
-          </span>
-          <div>
-            <p className="text-sm font-bold text-[var(--color-text)]">
-              {hindi ? 'दो भाषाओं में सहायता' : 'Bilingual Support'}
-            </p>
-            <p className="mt-1 text-xs text-[var(--color-muted)]">
-              {hindi ? 'हिंदी और अंग्रेज़ी' : 'Hindi and English'}
-            </p>
+        <section aria-label="Kiosk services" className="flex min-w-0 flex-col overflow-hidden rounded-[12px] border border-[var(--color-border)] bg-[var(--color-panel)]">
+          <div className="flex items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-4">
+            <div><h2 className="text-[13px] font-semibold text-[var(--color-text)]">{hi ? 'सेवा चुनें' : 'Select a service'}</h2><p className="text-xs text-[var(--color-muted)]">{hi ? 'आगे बढ़ने के लिए नीचे एक विकल्प दबाएं' : 'Choose an option below to continue'}</p></div>
+            <span className="font-mono-num text-[11px] font-medium text-[var(--color-muted)]">KIOSK #01</span>
           </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-panel)] text-xl">
-            ♿
-          </span>
-          <div>
-            <p className="text-sm font-bold text-[var(--color-text)]">
-              {hindi ? 'सभी के लिए आसान' : 'Designed for Everyone'}
-            </p>
-            <p className="mt-1 text-xs text-[var(--color-muted)]">
-              {hindi ? 'सरल और सुलभ इंटरफेस' : 'Simple and accessible interface'}
-            </p>
+          <div className="flex flex-1 flex-col divide-y divide-[var(--color-border)]">
+            {services.map((service) => {
+              const Icon = service.icon
+              return (
+                <button key={service.id} type="button" onClick={() => onSelect(service.id)} className={`group flex flex-1 items-start gap-4 border-l-[3px] px-6 py-6 text-left transition-colors ${service.featured ? 'border-l-[var(--color-accent)] bg-[var(--color-accent-soft)] hover:brightness-[0.98]' : 'border-l-transparent bg-[var(--color-panel)] hover:bg-[var(--color-surface)]'}`}>
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] border ${service.featured ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-accent-fg)]' : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)]'}`}><Icon size={18} /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between"><span className={`font-mono-num text-[11px] font-semibold tracking-[0.06em] ${service.featured ? 'text-[var(--color-accent)]' : 'text-[var(--color-muted)]'}`}>{service.code} · {service.tag}</span><ArrowRightIcon size={15} className={`transition-transform group-hover:translate-x-0.5 ${service.featured ? 'text-[var(--color-accent)]' : 'text-[var(--color-muted)]'}`} /></span>
+                    <span className="mt-1 block text-[17px] font-semibold tracking-[-0.015em] text-[var(--color-text)]">{service.title}</span>
+                    <span className="mt-1 block text-[13.5px] leading-relaxed text-[var(--color-text-secondary)]">{service.description}</span>
+                  </span>
+                </button>
+              )
+            })}
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
   )
 }

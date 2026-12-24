@@ -1,228 +1,96 @@
-@import 'tailwindcss';
+﻿@import 'tailwindcss';
 @import './styles/theme.css';
 
-:root {
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  color: var(--color-text);
-  background-color: var(--color-bg);
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+  }
+
+  html,
+  body,
+  #root {
+    margin: 0;
+    min-height: 100%;
+  }
+
+  body {
+    min-width: 320px;
+    overflow-x: clip;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
-* {
-  box-sizing: border-box;
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
-html,
-body,
-#root {
-  margin: 0;
-  min-height: 100%;
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
-body {
-  min-width: 320px;
-  background: var(--color-bg);
-  color: var(--color-text);
-  transition: background-color 0.25s ease, color 0.25s ease;
+html[data-font-size='large'] {
+  font-size: 17px;
 }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
+html[data-font-size='extra-large'] {
+  font-size: 18.5px;
 }
 
-button {
-  cursor: pointer;
-}
-
-html[data-font-size="large"] {
-  font-size: 18px;
-}
-
-html[data-font-size="extra-large"] {
-  font-size: 20px;
-}
-
-html[data-high-contrast="true"] {
+html[data-high-contrast='true'] {
   --color-text: #000000;
+  --color-text-secondary: #111111;
   --color-muted: #222222;
   --color-bg: #ffffff;
   --color-panel: #ffffff;
-  --color-surface: #eeeeee;
+  --color-surface: #efefef;
   --color-border: #000000;
+  --color-border-strong: #000000;
 }
 
-html[data-theme="dark"][data-high-contrast="true"] {
+html[data-theme='dark'][data-high-contrast='true'] {
   --color-text: #ffffff;
-  --color-muted: #eeeeee;
+  --color-text-secondary: #f1f5f9;
+  --color-muted: #e2e8f0;
   --color-bg: #000000;
-  --color-panel: #111111;
-  --color-surface: #222222;
+  --color-panel: #0a0a0a;
+  --color-surface: #1a1a1a;
   --color-border: #ffffff;
-}
-
-/* GLOBAL DARK MODE */
-html[data-theme="dark"] {
-  color-scheme: dark;
-}
-
-/* General light backgrounds */
-html[data-theme="dark"] .bg-white,
-html[data-theme="dark"] .bg-slate-50,
-html[data-theme="dark"] .bg-slate-100,
-html[data-theme="dark"] .bg-slate-200,
-html[data-theme="dark"] .bg-gray-50,
-html[data-theme="dark"] .bg-gray-100,
-html[data-theme="dark"] .bg-gray-200 {
-  background-color: var(--color-panel) !important;
-}
-
-/* Pastel kiosk cards */
-html[data-theme="dark"] .bg-emerald-50,
-html[data-theme="dark"] .bg-emerald-100,
-html[data-theme="dark"] .bg-teal-50,
-html[data-theme="dark"] .bg-blue-50,
-html[data-theme="dark"] .bg-blue-100,
-html[data-theme="dark"] .bg-amber-50,
-html[data-theme="dark"] .bg-amber-100,
-html[data-theme="dark"] .bg-green-50,
-html[data-theme="dark"] .bg-indigo-50 {
-  background-color: #263b3d !important;
-}
-
-/* Gradient welcome panel */
-html[data-theme="dark"] .bg-gradient-to-br {
-  background-image: none !important;
-  background-color: #263b3d !important;
-}
-
-/* Make kiosk text readable */
-html[data-theme="dark"] .text-slate-900,
-html[data-theme="dark"] .text-slate-800,
-html[data-theme="dark"] .text-slate-700,
-html[data-theme="dark"] .text-gray-900,
-html[data-theme="dark"] .text-gray-800,
-html[data-theme="dark"] .text-gray-700,
-html[data-theme="dark"] .text-emerald-900,
-html[data-theme="dark"] .text-emerald-800,
-html[data-theme="dark"] .text-blue-900,
-html[data-theme="dark"] .text-blue-800,
-html[data-theme="dark"] .text-amber-900 {
-  color: #f1f5f9 !important;
-}
-
-html[data-theme="dark"] .text-slate-500,
-html[data-theme="dark"] .text-slate-600,
-html[data-theme="dark"] .text-gray-500,
-html[data-theme="dark"] .text-gray-600 {
-  color: #bdcbd1 !important;
-}
-
-/* Borders */
-html[data-theme="dark"] .border-slate-100,
-html[data-theme="dark"] .border-slate-200,
-html[data-theme="dark"] .border-gray-100,
-html[data-theme="dark"] .border-gray-200,
-html[data-theme="dark"] .border-gray-300,
-html[data-theme="dark"] .border-emerald-200,
-html[data-theme="dark"] .border-blue-200,
-html[data-theme="dark"] .border-amber-200 {
-  border-color: #496168 !important;
-}
-
-/* Form elements */
-html[data-theme="dark"] input,
-html[data-theme="dark"] select,
-html[data-theme="dark"] textarea {
-  background-color: var(--color-surface);
-  color: var(--color-text);
-  border-color: var(--color-border);
-}
-
-html[data-theme="dark"] input::placeholder,
-html[data-theme="dark"] textarea::placeholder {
-  color: var(--color-muted);
-}
-
-/* Tables */
-html[data-theme="dark"] table {
-  color: var(--color-text);
-}
-
-html[data-theme="dark"] th,
-html[data-theme="dark"] td {
-  border-color: var(--color-border);
-}
-
-html[data-theme="dark"] th {
-  background-color: var(--color-surface);
-}
-
-/* Cards */
-html[data-theme="dark"] .rounded-xl,
-html[data-theme="dark"] .rounded-2xl,
-html[data-theme="dark"] .rounded-3xl {
-  transition: background-color 0.25s ease, border-color 0.25s ease;
-}
-
-/* Links */
-html[data-theme="dark"] a {
-  color: var(--color-accent);
-}
-
-/* Selection */
-html[data-theme="dark"] ::selection {
-  background: var(--color-accent);
-  color: #101a20;
-}
-
-/* Scrollbar */
-html[data-theme="dark"] ::-webkit-scrollbar {
-  width: 8px;
-}
-
-html[data-theme="dark"] ::-webkit-scrollbar-track {
-  background: var(--color-bg);
-}
-
-html[data-theme="dark"] ::-webkit-scrollbar-thumb {
-  background: var(--color-border);
-  border-radius: 8px;
+  --color-border-strong: #ffffff;
 }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
-/* FIX: Keep the main navigation clickable above page overlays */
-header.sticky {
-  position: sticky !important;
-  top: 0;
-  z-index: 99999 !important;
-  pointer-events: auto !important;
-  isolation: isolate;
-}
 
-header.sticky nav {
-  position: relative;
-  z-index: 100000;
-  pointer-events: auto !important;
-}
-
-header.sticky nav button {
-  position: relative;
-  z-index: 100001;
-  pointer-events: auto !important;
-  cursor: pointer;
+@media print {
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
 }

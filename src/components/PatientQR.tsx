@@ -1,54 +1,24 @@
-import { QRCodeSVG } from 'qrcode.react'
+﻿import { QRCodeSVG } from 'qrcode.react'
 
-interface PatientQRProps {
-  patientId: string
-}
-
-export function PatientQR({ patientId }: PatientQRProps) {
+export function PatientQR({ patientId }: { patientId: string }) {
   if (!patientId) return null
-
   const qrValue = `KIOSKSCONNECT-DEMO:${patientId}`
 
   return (
-    <section className="mt-6 rounded-2xl border border-teal-100 bg-white p-6 text-center shadow-sm">
-      <div className="mb-3">
-        <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-teal-700">
-          Digital Patient Identity
-        </span>
+    <div className="flex flex-col items-center gap-3 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 text-center sm:flex-row sm:justify-between sm:text-left">
+      <div className="flex flex-col items-center gap-3 sm:flex-row">
+        <div className="rounded-[8px] border border-[var(--color-border)] bg-white p-2">
+          <QRCodeSVG value={qrValue} size={92} level="H" includeMargin={false} />
+        </div>
+        <div>
+          <p className="font-mono-num text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--color-accent)]">Digital Patient QR</p>
+          <p className="mt-0.5 text-sm font-semibold text-[var(--color-text)]">Scan for quick check-in</p>
+          <p className="font-mono-num mt-0.5 break-all text-[11px] text-[var(--color-muted)]">{patientId}</p>
+        </div>
       </div>
-
-      <h3 className="text-xl font-bold text-slate-800">
-        Patient QR Code
-      </h3>
-
-      <p className="mt-2 text-sm text-slate-500">
-        Scan this code to identify the demo patient.
-      </p>
-
-      <div className="mx-auto mt-5 inline-block rounded-xl border bg-white p-4">
-        <QRCodeSVG
-          value={qrValue}
-          size={190}
-          level="H"
-          includeMargin
-        />
-      </div>
-
-      <p className="mt-4 break-all text-sm font-semibold text-slate-700">
-        {patientId}
-      </p>
-
-      <p className="mt-2 text-xs text-slate-400">
-        Demo identifier only. No personal information is encoded.
-      </p>
-
-      <button
-        type="button"
-        onClick={() => window.print()}
-        className="mt-5 rounded-xl bg-teal-700 px-6 py-3 font-semibold text-white hover:bg-teal-800"
-      >
-        Print QR Code
+      <button type="button" onClick={() => window.print()} className="no-print h-9 shrink-0 rounded-[7px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] px-4 text-xs font-semibold text-[var(--color-text)] hover:bg-[var(--color-bg)]">
+        Print QR Card
       </button>
-    </section>
+    </div>
   )
 }

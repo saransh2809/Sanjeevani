@@ -1,92 +1,90 @@
-:root {
+﻿:root {
   color-scheme: light;
 
-  --color-bg: #f2f6f7;
+  --color-bg: #f6f8fa;
   --color-panel: #ffffff;
-  --color-surface: #eaf1f3;
+  --color-surface: #f0f3f6;
+  --color-border: #e2e7ec;
+  --color-border-strong: #cbd3dc;
 
-  --color-accent: #397c80;
-  --color-accent-strong: #28666b;
+  --color-text: #0f172a;
+  --color-text-secondary: #475569;
+  --color-muted: #64748b;
 
-  --color-text: #20343b;
-  --color-muted: #687d85;
-  --color-border: #d8e3e6;
+  --color-accent: #0f5c63;
+  --color-accent-strong: #0b474d;
+  --color-accent-fg: #ffffff;
+  --color-accent-soft: #ebf4f5;
+  --color-accent-border: #b9d8db;
 
-  --shadow-soft: 0 16px 40px rgba(27, 55, 62, 0.08);
+  --color-ok: #0d7a5f;
+  --color-ok-bg: #e8f5f1;
+  --color-ok-border: #b5e0d3;
+
+  --color-warn: #9a5b08;
+  --color-warn-bg: #fef6e7;
+  --color-warn-border: #f5d79e;
+
+  --color-err: #b42318;
+  --color-err-bg: #fef2f2;
+  --color-err-border: #f5c2c0;
+
+  --color-info: #1d4ed8;
+  --color-info-bg: #eff6ff;
+  --color-info-border: #bfdbfe;
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --shadow-soft: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  /* Main backgrounds */
-  --color-bg: #101b22;
-  --color-panel: #192831;
-  --color-surface: #223640;
+  --color-bg: #0b1116;
+  --color-panel: #121a22;
+  --color-surface: #18222c;
+  --color-border: #22303d;
+  --color-border-strong: #2f4152;
 
-  /* Healthcare teal accent */
-  --color-accent: #72c3bd;
-  --color-accent-strong: #91d6ce;
+  --color-text: #edf2f7;
+  --color-text-secondary: #b4c2cf;
+  --color-muted: #7e92a4;
 
-  /* Text */
-  --color-text: #e7f0f2;
-  --color-muted: #a2b5bd;
-  --color-border: #344b55;
+  --color-accent: #4cb3ba;
+  --color-accent-strong: #67c5cb;
+  --color-accent-fg: #081214;
+  --color-accent-soft: #13282c;
+  --color-accent-border: #23494e;
 
-  /* Shadows */
-  --shadow-soft: 0 18px 45px rgba(0, 0, 0, 0.28);
+  --color-ok: #34d399;
+  --color-ok-bg: #0d2620;
+  --color-ok-border: #1c4d40;
+
+  --color-warn: #fbbf24;
+  --color-warn-bg: #291e08;
+  --color-warn-border: #594112;
+
+  --color-err: #f87171;
+  --color-err-bg: #2a1212;
+  --color-err-border: #5c2424;
+
+  --color-info: #60a5fa;
+  --color-info-bg: #101e33;
+  --color-info-border: #1e3a5f;
+
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 html,
 body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
   min-height: 100%;
 }
 
-body {
-  background: var(--color-bg);
-  color: var(--color-text);
-  transition:
-    background-color 0.25s ease,
-    color 0.25s ease;
-}
-
-/* Smooth theme transitions */
-* {
-  transition-property: background-color, border-color, color;
-  transition-duration: 0.2s;
-  transition-timing-function: ease;
-}
-
-/* Dark theme: replace hardcoded white component surfaces */
-[data-theme='dark'] [class*='bg-white'] {
-  background-color: var(--color-panel) !important;
-  color: var(--color-text);
-}
-
-/* Dark theme: replace the light chat background gradient */
-[data-theme='dark'] [class*='rgba(244,248,249'] {
-  background: linear-gradient(
-    180deg,
-    #192831 0%,
-    #15232b 100%
-  ) !important;
-}
-
-/* Dark theme: readable form controls */
-[data-theme='dark'] input,
-[data-theme='dark'] textarea,
-[data-theme='dark'] select {
-  background-color: var(--color-surface);
-  color: var(--color-text);
-  border-color: var(--color-border);
-}
-
-[data-theme='dark'] input::placeholder,
-[data-theme='dark'] textarea::placeholder {
-  color: var(--color-muted);
-}
-
-/* Focus visibility */
 :focus-visible {
-  outline: 3px solid var(--color-accent);
-  outline-offset: 3px;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
