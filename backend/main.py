@@ -747,3 +747,19 @@ async def scan_identity_card(
     parsed = parse_identity_text(raw_text, doc_type=doc_type)
     logger.info("OCR scan completed: doc_type=%s", parsed["document_type"])
     return parsed
+
+
+class QrDecodeRequest(BaseModel):
+    payload: str = Field(min_length=1, max_length=20000)
+
+
+@app.post("/api/ocr/decode-qr")
+def decode_identity_qr(body: QrDecodeRequest):
+    """Decode UIDAI Aadhaar Secure QR, XML QR, or ABHA JSON QR safely."""
+    from backend.aadhaar_qr import decode_qr_payload
+    try:
+        parsed = decode_qr_payload(body.payload)
+    except Exception as err:
+        raise HTTPException(status_code=422, detail=f"Could not decode QR payload: {err}") from None
+    logger.info("Identity QR decoded: doc_type=%s", parsed["document_type"])
+    return parsed

@@ -64,14 +64,28 @@ function formatAbhaId(raw: string): string {
   return [d.slice(0, 2), d.slice(2, 6), d.slice(6, 10), d.slice(10, 14)].filter(Boolean).join('-')
 }
 
-function calcAgeFromDob(dobIso: string): string | null {
+function calcAgePartsFromDob(dobIso: string): { years: string; months: string; days: string } | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dobIso)
   if (!m) return null
   const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3])
+  const dob = new Date(y, mo - 1, d)
+  if (dob.getFullYear() !== y || dob.getMonth() !== mo - 1 || dob.getDate() !== d) return null
   const today = new Date()
-  let age = today.getFullYear() - y
-  if (today.getMonth() + 1 < mo || (today.getMonth() + 1 === mo && today.getDate() < d)) age -= 1
-  return age >= 1 && age <= 120 ? String(age) : null
+  if (dob > today) return null
+  let years = today.getFullYear() - y
+  let months = today.getMonth() + 1 - mo
+  let days = today.getDate() - d
+  if (days < 0) {
+    months -= 1
+    const prevMonthDays = new Date(today.getFullYear(), today.getMonth(), 0).getDate()
+    days += prevMonthDays
+  }
+  if (months < 0) {
+    years -= 1
+    months += 12
+  }
+  if (years < 0 || years > 120) return null
+  return { years: String(years), months: String(months), days: String(days) }
 }
 
 function getErrorMessage(data: unknown, fallback: string): string {
@@ -132,16 +146,25 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
     const parts = (f.name || '').trim().split(/\s+/).filter(Boolean)
     const first = parts[0] || ''
     const last = parts.slice(1).join(' ')
+    const ageParts = f.dob ? calcAgePartsFromDob(f.dob) : null
     setForm((prev) => ({
       ...prev,
       first_name: first || prev.first_name,
       last_name: last || prev.last_name,
+      hindi_name: f.hindi_name || prev.hindi_name,
       dob: f.dob || prev.dob,
-      age: f.age || (f.dob ? calcAgeFromDob(f.dob) ?? prev.age : prev.age),
+      dob_estimated: f.dob ? false : (prev.dob ? prev.dob_estimated : Boolean(f.dob_estimated)),
+      age: ageParts?.years || f.age || prev.age,
+      age_months: ageParts?.months || f.age_months || (f.dob ? '' : prev.age_months),
+      age_days: ageParts?.days || f.age_days || (f.dob ? '' : prev.age_days),
       gender: f.gender === 'male' || f.gender === 'female' || f.gender === 'other' ? f.gender : prev.gender,
       mobile: f.mobile || prev.mobile,
       village: f.village || prev.village,
+      gram_panchayat: f.gram_panchayat || prev.gram_panchayat,
+      house_street: f.house_street || prev.house_street,
+      tehsil: f.tehsil || prev.tehsil,
       district: f.district || prev.district,
+      father_husband_name: f.father_husband_name || prev.father_husband_name,
       state: f.state || prev.state,
       aadhaar_last4: f.aadhaar_last4 || prev.aadhaar_last4,
       abha_id: f.abha_id ? formatAbhaId(f.abha_id) : prev.abha_id,
@@ -349,7 +372,7 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
               </div>
               <div>
                 <label htmlFor="np-dob" className={labelClass}>{hi ? 'जन्म तिथि' : 'Date of Birth'}</label>
-                <input id="np-dob" type="date" value={form.dob} onChange={(e) => { const d = e.target.value; setForm((p) => ({ ...p, dob: d, age: calcAgeFromDob(d) ?? p.age })) }} className={`${inputClass} font-mono-num`} />
+                <input id="np-dob" type="date" value={form.dob} onChange={(e) => { const d = e.target.value; const parts = calcAgePartsFromDob(d); setForm((p) => ({ ...p, dob: d, dob_estimated: parts ? false : p.dob_estimated, age: parts?.years ?? p.age, age_months: parts?.months ?? p.age_months, age_days: parts?.days ?? p.age_days })) }} className={`${inputClass} font-mono-num`} />
                 <label className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-[var(--color-muted)]">
                   <input type="checkbox" checked={form.dob_estimated} onChange={(e) => updateField('dob_estimated', e.target.checked)} />
                   {hi ? 'अनुमानित' : 'Estimated'}

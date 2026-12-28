@@ -40,17 +40,12 @@ export function KioskHome({ onSelect, onSpeak, onStopSpeak, isSpeaking = false }
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-8 py-6">
-      {/* Big centered JSS logo */}
       <div className="flex flex-col items-center gap-5 text-center">
         <img
           src="/jss-logo.jpg"
           alt="Jan Swasthya Sahyog — People's Health Support Group"
           className="h-24 w-auto rounded-[8px] border border-[var(--color-border)] object-contain shadow-[var(--shadow-soft)] sm:h-32"
         />
-
-        <h1 className="text-balance text-3xl font-semibold leading-[1.1] tracking-[-0.03em] text-[var(--color-text)] sm:text-[42px]">
-          {hi ? 'मरीज पंजीकरण, स्पष्ट और सरल।' : 'Patient registration, made simple.'}
-        </h1>
 
         <div className="flex flex-wrap items-center justify-center gap-3">
           <button
@@ -72,7 +67,6 @@ export function KioskHome({ onSelect, onSpeak, onStopSpeak, isSpeaking = false }
         </div>
       </div>
 
-      {/* Centered 3-card service selector */}
       <section
         aria-label="Kiosk services"
         className="grid w-full max-w-4xl grid-cols-1 gap-3 sm:grid-cols-3"
