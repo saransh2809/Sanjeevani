@@ -86,6 +86,11 @@ class EMRAdapter:
         gender = cls._clean_value(patient.get("gender"))
         mobile = cls._clean_value(patient.get("mobile"))
         village = cls._clean_value(patient.get("village"))
+        dob = cls._clean_value(patient.get("dob"))
+        aadhaar_last4 = cls._clean_value(patient.get("aadhaar_last4"))
+        abha_id = cls._clean_value(patient.get("abha_id"))
+        abha_address = cls._clean_value(patient.get("abha_address"))
+        id_source = cls._clean_value(patient.get("id_source")) or "manual"
 
         missing_fields: List[str] = []
         invalid_fields: List[str] = []
@@ -136,6 +141,11 @@ class EMRAdapter:
                 "address": {
                     "village": village,
                 },
+                "dob": dob,
+                "aadhaar_masked": f"XXXX-XXXX-{aadhaar_last4}" if aadhaar_last4 else None,
+                "abha_id": abha_id,
+                "abha_address": abha_address,
+                "id_source": id_source,
             },
             "validation": {
                 "valid_identifier": bool(patient_id),

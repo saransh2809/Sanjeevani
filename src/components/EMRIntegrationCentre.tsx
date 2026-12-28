@@ -161,9 +161,9 @@ export function EMRIntegrationCentre() {
               {typeof capabilities?.integration_stage === 'string' ? capabilities.integration_stage : 'Local Queue'}
             </span>
           </div>
-          <div className="grid grid-cols-1 divide-y divide-[var(--color-border)] sm:grid-cols-2 sm:divide-x lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-px bg-[var(--color-border)] sm:grid-cols-2 lg:grid-cols-3">
             {capEntries.map(([key, val]) => (
-              <div key={key} className="flex items-center justify-between gap-2 px-4 py-3 text-[12.5px]">
+              <div key={key} className="flex items-center justify-between gap-2 bg-[var(--color-panel)] px-4 py-3 text-[12.5px]">
                 <span className="text-[var(--color-text-secondary)]">{formatLabel(key)}</span>
                 <span className={val === true ? 'font-semibold text-[var(--color-ok)]' : 'font-medium text-[var(--color-muted)]'}>
                   {val === true ? 'Supported' : 'Inactive'}

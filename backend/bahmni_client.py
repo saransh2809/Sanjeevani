@@ -487,6 +487,18 @@ class BahmniClient:
             },
         )
 
+    def create_visit(self, visit_payload: dict) -> Any:
+        """Create a visit using an OpenMRS REST v1 payload."""
+        if not isinstance(visit_payload, dict) or not visit_payload:
+            raise ValueError("Visit payload must be a non-empty dictionary.")
+        return self._request("POST", "visit", payload=visit_payload)
+
+    def create_encounter(self, encounter_payload: dict) -> Any:
+        """Create an encounter with observations (vitals/symptoms) in OpenMRS."""
+        if not isinstance(encounter_payload, dict) or not encounter_payload:
+            raise ValueError("Encounter payload must be a non-empty dictionary.")
+        return self._request("POST", "encounter", payload=encounter_payload)
+
     def logout(self) -> None:
         """End the local authenticated session."""
 

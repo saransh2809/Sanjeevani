@@ -125,9 +125,10 @@ def initialize_sync_queue() -> None:
             )
         """)
 
-        # Automatically queue newly registered patients.
+        # Automatically queue newly registered patients (recreate to include identity fields).
+        connection.execute("DROP TRIGGER IF EXISTS queue_new_patient")
         connection.execute("""
-            CREATE TRIGGER IF NOT EXISTS queue_new_patient
+            CREATE TRIGGER queue_new_patient
             AFTER INSERT ON patients
             BEGIN
                 INSERT INTO emr_sync_queue (
@@ -149,7 +150,25 @@ def initialize_sync_queue() -> None:
                         'age', NEW.age,
                         'gender', NEW.gender,
                         'mobile', NEW.mobile,
-                        'village', NEW.village
+                        'village', NEW.village,
+                        'dob', NEW.dob,
+                        'aadhaar_last4', NEW.aadhaar_last4,
+                        'abha_id', NEW.abha_id,
+                        'abha_address', NEW.abha_address,
+                        'id_source', NEW.id_source,
+                        'first_name', NEW.first_name,
+                        'last_name', NEW.last_name,
+                        'hindi_name', NEW.hindi_name,
+                        'house_street', NEW.house_street,
+                        'gram_panchayat', NEW.gram_panchayat,
+                        'tehsil', NEW.tehsil,
+                        'district', NEW.district,
+                        'state', NEW.state,
+                        'father_husband_name', NEW.father_husband_name,
+                        'caste', NEW.caste,
+                        'blood_group', NEW.blood_group,
+                        'smart_card_holder', NEW.smart_card_holder,
+                        'ayushman_id', NEW.ayushman_id
                     ),
                     'pending',
                     strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
@@ -412,7 +431,7 @@ def update_sync_status(
 
     allowed_transitions = {
         "pending": {"processing"},
-        "processing": {"failed"},
+        "processing": {"failed", "synced"},
         "failed": {"pending"},
     }
 

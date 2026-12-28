@@ -32,7 +32,7 @@ interface QueueSummary {
 }
 
 type Filter = 'all' | 'pending' | 'processing' | 'synced' | 'failed'
-type QueueAction = 'process' | 'retry' | 'fail'
+type QueueAction = 'process' | 'retry' | 'fail' | 'sync'
 
 function statusBadgeClass(status: string): string {
   switch (status.toLowerCase()) {
@@ -125,6 +125,10 @@ export function EMRQueue() {
 
   return (
     <section className="space-y-4">
+      <div className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-panel)] px-4 py-2.5 text-xs text-[var(--color-text-secondary)]">
+        <span className="font-semibold text-[var(--color-text)]">Workflow:</span>{' '}
+        <span className="font-medium text-[var(--color-warn)]">Pending</span> → click <strong>Start</strong> (<span className="font-medium text-[var(--color-info)]">Processing</span>) → click <strong>Sync</strong> (sends to Bahmni &amp; marks <span className="font-medium text-[var(--color-ok)]">Synced</span> automatically once confirmed). Live completion requires <span className="font-mono-num">BAHMNI_ENABLED=true</span> on the Ganiyari network.
+      </div>
       {error && (
         <div role="alert" className="flex items-center gap-2 rounded-[8px] border border-[var(--color-err-border)] bg-[var(--color-err-bg)] px-4 py-2.5 text-sm text-[var(--color-err)]">
           <AlertIcon size={15} className="shrink-0" /><span>{error}</span>
@@ -195,8 +199,8 @@ export function EMRQueue() {
                     return (
                       <tr key={rec.queue_id} className={isSelected ? 'bg-[var(--color-accent-soft)]' : 'hover:bg-[var(--color-surface)]/50'}>
                         <td className="font-mono-num px-4 py-3 text-xs font-medium">{rec.queue_id.slice(0, 10)}</td>
-                        <td className="px-3 py-3 text-xs capitalize">
-                          {rec.entity_type} · <span className="font-mono-num text-[var(--color-muted)]">{rec.entity_id.slice(0, 10)}</span>
+                        <td className="px-3 py-3 text-xs">
+                          <span className="capitalize">{rec.entity_type}</span> · <span className="font-mono-num text-[var(--color-muted)]">{rec.entity_id.slice(0, 10)}</span>
                         </td>
                         <td className="font-mono-num px-3 py-3 text-xs">{rec.retry_count ?? 0}</td>
                         <td className="px-3 py-3">
@@ -208,6 +212,9 @@ export function EMRQueue() {
                           <button type="button" onClick={() => setSelected(rec)} className="h-7 rounded-[6px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] px-2.5 text-xs font-medium hover:bg-[var(--color-surface)]">
                             Inspect
                           </button>
+                          {(rec.status === 'pending' || rec.status === 'failed') && (
+                            <button type="button" disabled={isBusy} onClick={() => void runAction(rec, 'sync')} className="h-7 rounded-[6px] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2.5 text-xs font-semibold text-[var(--color-info)] disabled:opacity-50">Sync</button>
+                          )}
                           {rec.status === 'pending' && (
                             <button type="button" disabled={isBusy} onClick={() => void runAction(rec, 'process')} className="h-7 rounded-[6px] border border-[var(--color-accent-border)] bg-[var(--color-accent-soft)] px-2.5 text-xs font-semibold text-[var(--color-accent)] disabled:opacity-50">
                               Start

@@ -3,13 +3,15 @@ from uuid import uuid4
 from pathlib import Path
 from datetime import datetime, timezone
 import re
+import hmac
+import logging
 import os
 import sqlite3 
 from backend.bahmni_client import (
     BahmniClient,
     BahmniConnectionError,
 )
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from backend.emr_routes import router as emr_router
@@ -27,12 +29,21 @@ app = FastAPI(
 app.include_router(emr_router)
 
 
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+logger = logging.getLogger("kiosksconnect")
+
+_raw_origins = os.getenv(
+    "ALLOWED_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173",
+)
+ALLOWED_ORIGINS = [origin.strip() for origin in _raw_origins.split(",") if origin.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -88,6 +99,44 @@ def initialize_database():
             """
         )
 
+        existing_cols = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(patients)").fetchall()
+        }
+        migrations = [
+            ("dob", "TEXT"),
+            ("aadhaar_last4", "TEXT"),
+            ("abha_id", "TEXT"),
+            ("abha_address", "TEXT"),
+            ("id_source", "TEXT NOT NULL DEFAULT 'manual'"),
+            ("first_name", "TEXT"),
+            ("last_name", "TEXT"),
+            ("hindi_name", "TEXT"),
+            ("age_months", "INTEGER"),
+            ("age_days", "INTEGER"),
+            ("dob_estimated", "INTEGER NOT NULL DEFAULT 0"),
+            ("house_street", "TEXT"),
+            ("gram_panchayat", "TEXT"),
+            ("tehsil", "TEXT"),
+            ("district", "TEXT"),
+            ("state", "TEXT"),
+            ("father_husband_name", "TEXT"),
+            ("caste", "TEXT"),
+            ("patient_class", "TEXT"),
+            ("education", "TEXT"),
+            ("occupation", "TEXT"),
+            ("blood_group", "TEXT"),
+            ("secondary_contact", "TEXT"),
+            ("telephone", "TEXT"),
+            ("email", "TEXT"),
+            ("smart_card_holder", "TEXT"),
+            ("ayushman_id", "TEXT"),
+            ("secondary_identifier", "TEXT"),
+        ]
+        for col_name, col_type in migrations:
+            if col_name not in existing_cols:
+                connection.execute(f"ALTER TABLE patients ADD COLUMN {col_name} {col_type}")
+
 
 initialize_database()
 
@@ -123,6 +172,34 @@ class PatientCreate(BaseModel):
     gender: Literal["male", "female", "other"]
     mobile: str = Field(pattern=r"^[6-9]\d{9}$")
     village: str = Field(min_length=1)
+    dob: str | None = Field(default=None, max_length=20)
+    aadhaar_last4: str | None = Field(default=None, pattern=r"^\d{4}$")
+    abha_id: str | None = Field(default=None, pattern=r"^\d{2}-\d{4}-\d{4}-\d{4}$")
+    abha_address: str | None = Field(default=None, max_length=100)
+    id_source: Literal["manual", "ocr_aadhaar", "ocr_abha", "qr_scan"] = "manual"
+    first_name: str | None = Field(default=None, max_length=100)
+    last_name: str | None = Field(default=None, max_length=100)
+    hindi_name: str | None = Field(default=None, max_length=100)
+    age_months: int | None = Field(default=None, ge=0, le=11)
+    age_days: int | None = Field(default=None, ge=0, le=30)
+    dob_estimated: bool = False
+    house_street: str | None = Field(default=None, max_length=200)
+    gram_panchayat: str | None = Field(default=None, max_length=120)
+    tehsil: str | None = Field(default=None, max_length=120)
+    district: str | None = Field(default=None, max_length=120)
+    state: str | None = Field(default=None, max_length=120)
+    father_husband_name: str | None = Field(default=None, max_length=120)
+    caste: str | None = Field(default=None, max_length=80)
+    patient_class: str | None = Field(default=None, max_length=80)
+    education: str | None = Field(default=None, max_length=100)
+    occupation: str | None = Field(default=None, max_length=100)
+    blood_group: str | None = Field(default=None, max_length=10)
+    secondary_contact: str | None = Field(default=None, max_length=20)
+    telephone: str | None = Field(default=None, max_length=20)
+    email: str | None = Field(default=None, max_length=120)
+    smart_card_holder: str | None = Field(default=None, max_length=20)
+    ayushman_id: str | None = Field(default=None, max_length=60)
+    secondary_identifier: str | None = Field(default=None, max_length=80)
 
 
 class PatientResponse(PatientCreate):
@@ -197,14 +274,15 @@ def register_patient(patient: PatientCreate):
             connection.execute(
                 """
                 INSERT INTO patients (
-                    patient_id,
-                    name,
-                    age,
-                    gender,
-                    mobile,
-                    village
+                    patient_id, name, age, gender, mobile, village,
+                    dob, aadhaar_last4, abha_id, abha_address, id_source,
+                    first_name, last_name, hindi_name, age_months, age_days, dob_estimated,
+                    house_street, gram_panchayat, tehsil, district, state,
+                    father_husband_name, caste, patient_class, education, occupation,
+                    blood_group, secondary_contact, telephone, email,
+                    smart_card_holder, ayushman_id, secondary_identifier
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     patient_id,
@@ -213,6 +291,34 @@ def register_patient(patient: PatientCreate):
                     patient.gender,
                     patient.mobile,
                     patient.village.strip(),
+                    (patient.dob or "").strip() or None,
+                    (patient.aadhaar_last4 or "").strip() or None,
+                    (patient.abha_id or "").strip() or None,
+                    (patient.abha_address or "").strip().lower() or None,
+                    patient.id_source,
+                    (patient.first_name or "").strip() or None,
+                    (patient.last_name or "").strip() or None,
+                    (patient.hindi_name or "").strip() or None,
+                    patient.age_months,
+                    patient.age_days,
+                    1 if patient.dob_estimated else 0,
+                    (patient.house_street or "").strip() or None,
+                    (patient.gram_panchayat or "").strip() or None,
+                    (patient.tehsil or "").strip() or None,
+                    (patient.district or "").strip() or None,
+                    (patient.state or "").strip() or None,
+                    (patient.father_husband_name or "").strip() or None,
+                    (patient.caste or "").strip() or None,
+                    (patient.patient_class or "").strip() or None,
+                    (patient.education or "").strip() or None,
+                    (patient.occupation or "").strip() or None,
+                    (patient.blood_group or "").strip() or None,
+                    (patient.secondary_contact or "").strip() or None,
+                    (patient.telephone or "").strip() or None,
+                    (patient.email or "").strip() or None,
+                    (patient.smart_card_holder or "").strip() or None,
+                    (patient.ayushman_id or "").strip() or None,
+                    (patient.secondary_identifier or "").strip() or None,
                 ),
             )
 
@@ -566,3 +672,78 @@ def get_bahmni_patient(patient_uuid: str):
 
     except BahmniConnectionError:
         raise HTTPException(status_code=503, detail="Bahmni service is temporarily unavailable. Please try again later.") from None
+
+
+# OPTIONAL STAFF WORKSPACE AUTH (active only when STAFF_ACCESS_PIN is set in .env)
+
+class PinVerifyRequest(BaseModel):
+    pin: str = Field(min_length=1, max_length=64)
+
+
+@app.get("/api/auth/status")
+def auth_status():
+    required = bool(os.getenv("STAFF_ACCESS_PIN", "").strip())
+    return {"pin_required": required}
+
+
+@app.post("/api/auth/verify")
+def verify_staff_pin(body: PinVerifyRequest):
+    expected = os.getenv("STAFF_ACCESS_PIN", "").strip()
+    if not expected:
+        return {"verified": True, "pin_required": False}
+    if not hmac.compare_digest(body.pin.strip(), expected):
+        raise HTTPException(status_code=401, detail="Invalid staff access PIN.")
+    return {"verified": True, "pin_required": True}
+
+
+# LOCAL PRIVACY-SAFE OCR (Aadhaar & ABHA card scanning)
+
+MAX_OCR_BYTES = 10 * 1024 * 1024  # 10 MB
+ALLOWED_OCR_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/bmp": ".bmp",
+    "image/tiff": ".tiff",
+}
+
+
+@app.get("/api/ocr/status")
+def ocr_status():
+    from backend.ocr_parser import get_ocr_status
+    return get_ocr_status()
+
+
+@app.post("/api/ocr/scan")
+async def scan_identity_card(
+    file: UploadFile = File(...),
+    doc_type: Literal["auto", "aadhaar", "abha"] = Form("auto"),
+):
+    from backend.ocr_parser import get_ocr_status, parse_identity_text, run_tesseract_on_bytes
+
+    content_type = (file.content_type or "").lower()
+    if content_type not in ALLOWED_OCR_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file type. Please upload a JPG, PNG, WebP, BMP, or TIFF image.",
+        )
+
+    image_bytes = await file.read()
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded image file is empty.")
+    if len(image_bytes) > MAX_OCR_BYTES:
+        raise HTTPException(status_code=413, detail="Image file is too large (max 10 MB).")
+
+    status = get_ocr_status()
+    if not status["available"]:
+        raise HTTPException(status_code=503, detail=status["message"])
+
+    try:
+        raw_text = run_tesseract_on_bytes(image_bytes, suffix=ALLOWED_OCR_TYPES[content_type])
+    except RuntimeError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from None
+
+    parsed = parse_identity_text(raw_text, doc_type=doc_type)
+    logger.info("OCR scan completed: doc_type=%s", parsed["document_type"])
+    return parsed

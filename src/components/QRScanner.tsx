@@ -30,8 +30,8 @@ export function QRScanner({ onPatientFound, onClose }: QRScannerProps) {
             if (processingRef.current) return
             processingRef.current = true
             try {
-              if (!decodedText.startsWith(QR_PREFIX)) throw new Error('Not a valid KiosksConnect patient QR code.')
-              const patientId = decodedText.slice(QR_PREFIX.length).trim()
+              const trimmed = decodedText.trim()
+              const patientId = trimmed.startsWith(QR_PREFIX) ? trimmed.slice(QR_PREFIX.length).trim() : trimmed
               if (!patientId || patientId.length > 100) throw new Error('Invalid patient identifier.')
               setMessage('Finding patient record…')
               await scanner.stop()
@@ -50,7 +50,7 @@ export function QRScanner({ onPatientFound, onClose }: QRScannerProps) {
           },
           () => {},
         )
-        if (mounted) { setStarting(false); setMessage('Place the patient QR code inside the frame.') }
+        if (mounted) { setStarting(false); setMessage('Place the patient QR code or barcode inside the frame.') }
       } catch (err) {
         if (mounted) { setStarting(false); setError(err instanceof Error ? err.message : 'Unable to access camera.') }
       }
@@ -72,8 +72,8 @@ export function QRScanner({ onPatientFound, onClose }: QRScannerProps) {
     <section className="overflow-hidden rounded-[12px] border border-[var(--color-border)] bg-[var(--color-panel)]">
       <div className="flex items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3.5">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--color-text)]">Scan Patient QR Code</h2>
-          <p className="text-xs text-[var(--color-muted)]">Camera permission required · demo QR codes only</p>
+          <h2 className="text-sm font-semibold text-[var(--color-text)]">Scan Patient QR / Barcode</h2>
+          <p className="text-xs text-[var(--color-muted)]">Supports QR codes and barcodes · camera permission required</p>
         </div>
         <button type="button" onClick={() => void closeScanner()} className="inline-flex h-8 items-center gap-1 rounded-[6px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] px-3 text-xs font-medium text-[var(--color-text)] hover:bg-[var(--color-surface)]">
           <CloseIcon size={13} /> Close

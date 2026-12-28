@@ -4,7 +4,8 @@ import { MessageList } from './MessageList'
 import { KioskHome } from './KioskHome'
 import { NewPatient } from './NewPatient'
 import { PatientQR } from './PatientQR'
-import { AlertIcon, ArrowLeftIcon, CheckIcon, SearchIcon, StopIcon, VolumeIcon } from './Icons'
+import { QRScanner } from './QRScanner'
+import { AlertIcon, ArrowLeftIcon, CheckIcon, QrIcon, SearchIcon, StopIcon, VolumeIcon } from './Icons'
 import { useChat } from '../hooks/useChat'
 import { useLanguage } from '../i18n/LanguageContext'
 
@@ -16,7 +17,7 @@ type SpeechRecognitionLike = {
 }
 
 interface PatientRecord {
-  patient_id: string; name: string; age: number; gender: 'male' | 'female' | 'other'; mobile: string; village: string
+  patient_id: string; name: string; age: number; gender: 'male' | 'female' | 'other'; mobile: string; village: string; dob?: string | null; aadhaar_last4?: string | null; abha_id?: string | null; abha_address?: string | null
 }
 
 declare global {
@@ -33,6 +34,7 @@ export function ClinicalShell() {
   const [patientRecord, setPatientRecord] = useState<PatientRecord | null>(null)
   const [isSearching, setIsSearching] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
+  const [showQrScanner, setShowQrScanner] = useState(false)
 
   const { messages, inputText, setInputText, attachments, setAttachments, isLoading, errorMessage, sendMessage } = useChat()
   const { language, t } = useLanguage()
@@ -167,7 +169,25 @@ export function ClinicalShell() {
                 <button type="button" onClick={() => void handlePatientLookup()} disabled={isSearching} className="inline-flex h-11 items-center rounded-[7px] bg-[var(--color-accent)] px-5 text-sm font-semibold text-[var(--color-accent-fg)] hover:bg-[var(--color-accent-strong)] disabled:opacity-60">
                   {isSearching ? (hi ? 'खोज रहे हैं…' : 'Searching…') : (hi ? 'खोजें' : 'Search Record')}
                 </button>
+                <button type="button" onClick={() => { setLookupMessage(''); setShowQrScanner((s) => !s) }} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[7px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] px-4 text-sm font-medium text-[var(--color-text)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]">
+                  <QrIcon size={15} />
+                  <span className="hidden sm:inline">{showQrScanner ? (hi ? 'बंद करें' : 'Close') : (hi ? 'QR / बारकोड' : 'Scan QR / Barcode')}</span>
+                </button>
               </div>
+              {showQrScanner && (
+                <div className="mt-4">
+                  <QRScanner
+                    onPatientFound={(found) => {
+                      const rec = found as unknown as PatientRecord
+                      setPatientRecord(rec)
+                      setPatientQuery(rec.mobile || '')
+                      setLookupMessage('')
+                      setShowQrScanner(false)
+                    }}
+                    onClose={() => setShowQrScanner(false)}
+                  />
+                </div>
+              )}
               <p className="font-mono-num mt-1.5 text-[11px] text-[var(--color-muted)]">{patientQuery.length}/10 {hi ? 'अंक' : 'digits'}{voiceStatus ? ` · ${voiceStatus}` : ''}</p>
             </div>
             {lookupMessage && (
@@ -190,7 +210,7 @@ export function ClinicalShell() {
                   <div className="px-4 py-3.5"><p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--color-muted)]">{hi ? 'मोबाइल' : 'Mobile'}</p><p className="font-mono-num mt-1 text-[13px] font-medium">{patientRecord.mobile}</p></div>
                   <div className="px-4 py-3.5"><p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--color-muted)]">{hi ? 'गाँव / शहर' : 'Village'}</p><p className="mt-1 text-sm font-medium">{patientRecord.village}</p></div>
                 </div>
-                <div className="border-t border-[var(--color-border)] p-5"><PatientQR patientId={patientRecord.patient_id} /></div>
+                <div className="border-t border-[var(--color-border)] p-5"><PatientQR patientId={patientRecord.patient_id} name={patientRecord.name} age={patientRecord.age} gender={patientRecord.gender} mobile={patientRecord.mobile} village={patientRecord.village} abhaId={patientRecord.abha_id ?? undefined} aadhaarLast4={patientRecord.aadhaar_last4 ?? undefined} /></div>
               </div>
             )}
           </div>

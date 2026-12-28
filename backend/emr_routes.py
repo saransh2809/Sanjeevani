@@ -241,3 +241,110 @@ def retry_failed_record(queue_id: str):
         expected_status="failed",
         new_status="pending",
     )
+
+
+@router.get("/config-check")
+def check_emr_write_config():
+    """Report Bahmni write-readiness and missing `.env` UUID keys (no secrets exposed)."""
+    import os
+    from backend.bahmni_config import (
+        load_bahmni_write_config,
+        missing_patient_config_keys,
+        missing_visit_config_keys,
+    )
+
+    cfg = load_bahmni_write_config()
+    enabled = os.getenv("BAHMNI_ENABLED", "false").strip().lower() == "true"
+    has_creds = bool(
+        os.getenv("BAHMNI_BASE_URL", "").strip()
+        and os.getenv("BAHMNI_USERNAME", "").strip()
+        and os.getenv("BAHMNI_PASSWORD", "")
+    )
+    missing_patient = missing_patient_config_keys(cfg)
+    missing_visit = missing_visit_config_keys(cfg)
+
+    return {
+        "bahmni_enabled": enabled,
+        "credentials_configured": has_creds,
+        "ready_for_patient_sync": enabled and has_creds and not missing_patient,
+        "ready_for_visit_sync": enabled and has_creds and not missing_visit,
+        "missing_patient_keys": missing_patient,
+        "missing_visit_keys": missing_visit,
+    }
+
+
+@router.post("/queue/{queue_id}/sync")
+def sync_queue_record_to_bahmni(queue_id: str):
+    """Attempt to sync a single queue record to Bahmni.
+
+    Never fakes a synced status: refuses with HTTP 503 if Bahmni is disabled
+    or required server credentials / UUIDs are missing.
+    """
+    import os
+    from backend.bahmni_client import BahmniClient, BahmniConnectionError
+    from backend.bahmni_config import (
+        build_openmrs_patient_payload,
+        load_bahmni_write_config,
+        missing_patient_config_keys,
+        missing_visit_config_keys,
+    )
+
+    record = get_sync_record(queue_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Queue record not found.")
+
+    if record["status"] == "synced":
+        raise HTTPException(status_code=409, detail="Queue record is already synced.")
+
+    enabled = os.getenv("BAHMNI_ENABLED", "false").strip().lower() == "true"
+    if not enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="Bahmni sync is disabled (set BAHMNI_ENABLED=true in .env when testing on campus).",
+        )
+
+    client = BahmniClient()
+    if not client.is_configured:
+        raise HTTPException(
+            status_code=503,
+            detail="Bahmni URL or credentials are missing in .env.",
+        )
+
+    cfg = load_bahmni_write_config()
+    if record["entity_type"] == "patient":
+        missing = missing_patient_config_keys(cfg)
+        if missing:
+            raise HTTPException(
+                status_code=503,
+                detail=f"Missing required patient UUID env vars: {', '.join(missing)}",
+            )
+        payload = build_openmrs_patient_payload(record["payload"], cfg)
+        if record["status"] == "failed":
+            update_sync_status(queue_id, expected_status="failed", new_status="pending")
+            update_sync_status(queue_id, expected_status="pending", new_status="processing")
+        elif record["status"] == "pending":
+            update_sync_status(queue_id, expected_status="pending", new_status="processing")
+        try:
+            response = client.create_patient(payload)
+        except BahmniConnectionError as err:
+            update_sync_status(
+                queue_id,
+                expected_status="processing",
+                new_status="failed",
+                error_message=str(err),
+            )
+            raise HTTPException(status_code=503, detail=str(err)) from None
+
+        updated = update_sync_status(queue_id, expected_status="processing", new_status="synced")
+        return {"status": "synced", "record": updated, "bahmni_response": response}
+
+    missing = missing_visit_config_keys(cfg)
+    if missing:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Missing required visit UUID env vars: {', '.join(missing)}",
+        )
+    raise HTTPException(
+        status_code=501,
+        detail="Live visit sync requires mapping local patient_id to Bahmni patient UUID; verify at Ganiyari first.",
+    )

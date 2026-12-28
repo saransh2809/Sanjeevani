@@ -10,6 +10,10 @@ interface Patient {
   gender: string
   mobile: string
   village: string
+  dob?: string | null
+  aadhaar_last4?: string | null
+  abha_id?: string | null
+  abha_address?: string | null
 }
 
 interface Visit {
@@ -273,6 +277,26 @@ export function StaffDashboard() {
                 </div>
               </div>
 
+              {(patient.abha_id || patient.aadhaar_last4 || patient.abha_address) && (
+                <div className="space-y-1 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-2.5 text-[11.5px]">
+                  {patient.abha_id && (
+                    <p className="font-mono-num text-[var(--color-text)]">
+                      <span className="text-[var(--color-muted)]">ABHA ID: </span>{patient.abha_id}
+                    </p>
+                  )}
+                  {patient.abha_address && (
+                    <p className="font-mono-num text-[var(--color-text-secondary)]">
+                      <span className="text-[var(--color-muted)]">ABHA Addr: </span>{patient.abha_address}
+                    </p>
+                  )}
+                  {patient.aadhaar_last4 && (
+                    <p className="font-mono-num text-[var(--color-text-secondary)]">
+                      <span className="text-[var(--color-muted)]">Aadhaar: </span>XXXX-XXXX-{patient.aadhaar_last4}
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="p-5">
                 <p className="mb-2.5 text-xs font-semibold text-[var(--color-text-secondary)]">Latest Triage Vitals</p>
                 <div className="grid grid-cols-3 gap-2">
@@ -301,7 +325,7 @@ export function StaffDashboard() {
                   </button>
                 </div>
 
-                {showQr && <div className="mt-4"><PatientQR patientId={patient.patient_id} /></div>}
+                {showQr && <div className="mt-4"><PatientQR patientId={patient.patient_id} name={patient.name} age={patient.age} gender={patient.gender} mobile={patient.mobile} village={patient.village} abhaId={patient.abha_id ?? undefined} aadhaarLast4={patient.aadhaar_last4 ?? undefined} /></div>}
 
                 <button
                   type="button"

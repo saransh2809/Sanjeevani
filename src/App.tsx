@@ -8,12 +8,12 @@ import { useSystemStatus } from './hooks/useSystemStatus'
 import { EMRQueue } from './components/EMRQueue'
 import { EMRIntegrationCentre } from './components/EMRIntegrationCentre'
 import { AccessibilityControls } from './components/AccessibilityControls'
+import { StaffAuthGate } from './components/StaffAuthGate'
 import {
   ActivityIcon,
   DatabaseIcon,
   MonitorIcon,
   MoonIcon,
-  PlusIcon,
   SunIcon,
 } from './components/Icons'
 
@@ -50,17 +50,14 @@ function AppContent() {
           <button
             type="button"
             onClick={openPatientKiosk}
-            className="flex items-center gap-2.5 text-left"
+            aria-label="Jan Swasthya Sahyog Home"
+            className="flex items-center"
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[var(--color-accent)] text-[var(--color-accent-fg)]">
-              <PlusIcon size={15} strokeWidth={2.5} />
-            </span>
-            <span className="text-[15px] font-bold tracking-[-0.02em] text-[var(--color-text)]">
-              KiosksConnect
-            </span>
-            <span className="hidden border-l border-[var(--color-border)] pl-2.5 text-[11.5px] font-medium text-[var(--color-muted)] md:inline">
-              Sanjeevani Health Network
-            </span>
+            <img
+              src="/jss-logo.jpg"
+              alt="Jan Swasthya Sahyog"
+              className="h-9 w-auto rounded-[5px] object-contain"
+            />
           </button>
 
           {/* Primary Segmented Navigation */}
@@ -148,17 +145,17 @@ function AppContent() {
         {mode === 'kiosk' && <ClinicalShell key={kioskResetKey} />}
 
         {mode === 'staff' && (
-          <div className="space-y-6">
+          <StaffAuthGate><div className="space-y-6">
             <StaffOverview />
             <StaffDashboard />
-          </div>
+          </div></StaffAuthGate>
         )}
 
         {mode === 'emr' && (
-          <div className="space-y-6">
+          <StaffAuthGate><div className="space-y-6">
             <EMRIntegrationCentre />
             <EMRQueue />
-          </div>
+          </div></StaffAuthGate>
         )}
       </main>
 
@@ -166,7 +163,7 @@ function AppContent() {
       <footer className="border-t border-[var(--color-border)] bg-[var(--color-panel)] px-4 py-3.5 sm:px-7">
         <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-muted)]">
           <span>
-            KiosksConnect · Prototype healthcare interface (not for emergency or clinical diagnosis)
+            Jan Swasthya Sahyog · Prototype healthcare interface (not for emergency or clinical diagnosis)
           </span>
           <span className="font-mono-num">
             API: {status.backend ? 'online' : 'offline'} · DB: {status.database ? 'SQLite connected' : 'unavailable'} · Bahmni: {status.bahmniConnected ? 'connected' : 'standby'}
