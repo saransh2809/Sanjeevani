@@ -1,4 +1,4 @@
-﻿import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useLanguage } from '../i18n/LanguageContext'
 import { PatientQR } from './PatientQR'
 import { OCRScannerCard, type OcrScanResult } from './OCRScannerCard'

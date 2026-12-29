@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AlertIcon, ArrowRightIcon, RefreshIcon } from './Icons'
 
 type ApiObj = Record<string, unknown> | null

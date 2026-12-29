@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
 import { AlertIcon, CheckIcon, CloseIcon, QrIcon, ShieldIcon } from './Icons'
 import { LiveDocumentScanner, type CaptureOutcome } from './LiveDocumentScanner'

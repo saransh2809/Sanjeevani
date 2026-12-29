@@ -1,4 +1,4 @@
-﻿from typing import Any, Dict, Literal
+from typing import Any, Dict, Literal
 from collections import Counter
 
 from pydantic import BaseModel, Field

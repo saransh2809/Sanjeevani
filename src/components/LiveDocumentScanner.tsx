@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { detectDocumentInImageData, type Quad } from '../cv/documentDetector'
 import { warpDocumentToFile } from '../cv/perspectiveWarp'
 import { DocumentStabilityTracker } from '../cv/stabilityTracker'

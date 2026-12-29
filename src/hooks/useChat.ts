@@ -1,4 +1,4 @@
-﻿import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { sendToLLM } from '../api/chat'
 import type { AttachmentItem, ChatMessage } from '../types/chat'
 import { useLanguage } from '../i18n/LanguageContext'

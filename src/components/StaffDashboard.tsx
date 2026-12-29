@@ -1,4 +1,4 @@
-﻿import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useState, type FormEvent } from 'react'
 import { PatientQR } from './PatientQR'
 import { QRScanner } from './QRScanner'
 import { AlertIcon, CheckIcon, PlusIcon, QrIcon, RefreshIcon, SearchIcon } from './Icons'

@@ -1,4 +1,4 @@
-﻿"""Safe online SQLite backup utility for KiosksConnect (Sanjeevani).
+"""Safe online SQLite backup utility for KiosksConnect (Sanjeevani).
 
 Usage:
     python backend/backup_db.py

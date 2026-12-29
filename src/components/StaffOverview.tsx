@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AlertIcon, RefreshIcon } from './Icons'
 
 interface QueueStats {

@@ -1,4 +1,4 @@
-﻿"""Local privacy-safe OCR parser for Aadhaar and ABHA identity cards."""
+"""Local privacy-safe OCR parser for Aadhaar and ABHA identity cards."""
 
 from __future__ import annotations
 

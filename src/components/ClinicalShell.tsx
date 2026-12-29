@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { InputBar } from './InputBar'
 import { MessageList } from './MessageList'
 import { KioskHome } from './KioskHome'

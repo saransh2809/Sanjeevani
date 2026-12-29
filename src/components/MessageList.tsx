@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ChatMessage } from '../types/chat'
 
 export function MessageList({ messages, isLoading }: { messages: ChatMessage[]; isLoading: boolean }) {

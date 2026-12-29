@@ -1,4 +1,4 @@
-﻿"""Configurable Bahmni / OpenMRS UUID mapping loaded from environment variables.
+"""Configurable Bahmni / OpenMRS UUID mapping loaded from environment variables.
 
 Fill these values in `.env` after confirming them on the Ganiyari Bahmni server.
 Never hardcode hospital-specific UUIDs inside source code.

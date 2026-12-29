@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ContrastIcon, StopIcon, VolumeIcon } from './Icons'
 
 type FontSize = 'normal' | 'large' | 'extra-large'
