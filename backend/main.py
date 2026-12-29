@@ -137,6 +137,45 @@ def initialize_database():
             if col_name not in existing_cols:
                 connection.execute(f"ALTER TABLE patients ADD COLUMN {col_name} {col_type}")
 
+        # Re-run emr_sync's own initializer now that `patients` definitely
+        # exists. Importing backend.emr_routes above (which imports
+        # backend.emr_sync) already ran it once at module-import time, before
+        # this function had created `patients` -- on a brand-new database
+        # with no pre-existing file, that first run fails outright, since
+        # emr_sync creates an `AFTER INSERT ON patients` trigger that requires
+        # the table to already exist.
+        from backend.emr_sync import initialize_sync_queue as _reinit_sync_queue
+        _reinit_sync_queue()
+
+        # Results pushed by diagnostic-machine adapters (serial/HL7 listeners,
+        # file watchers, etc.). `visit_id` doubles as the lab sample ID: it is
+        # generated when the visit is recorded, before the sample is sent to
+        # the lab, so the same value can be printed/written as the sample's
+        # barcode and later scanned by the analyzer to route results back here
+        # with no manual matching.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS lab_results (
+                result_id TEXT PRIMARY KEY,
+                visit_id TEXT NOT NULL,
+                source_machine TEXT NOT NULL,
+                test_code TEXT NOT NULL,
+                test_name TEXT NOT NULL,
+                value TEXT NOT NULL,
+                unit TEXT,
+                flag TEXT,
+                reference_range TEXT,
+                observed_at TEXT NOT NULL,
+                received_at TEXT NOT NULL,
+                raw_payload TEXT,
+                FOREIGN KEY (visit_id) REFERENCES visits(visit_id)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_lab_results_visit_id ON lab_results(visit_id)"
+        )
+
 
 initialize_database()
 
@@ -218,6 +257,40 @@ class VisitCreate(BaseModel):
     weight: float | None = Field(default=None, gt=0, le=500)
 
 
+class LabResultItem(BaseModel):
+    test_code: str = Field(min_length=1)
+    test_name: str = Field(min_length=1)
+    value: str = Field(min_length=1)
+    unit: str | None = None
+    flag: str | None = None
+    reference_range: str | None = None
+
+
+class LabResultIngest(BaseModel):
+    sample_id: str = Field(
+        min_length=1,
+        description="The visit ID, scanned from the barcode printed on the sample tube.",
+    )
+    source_machine: str = Field(min_length=1)
+    observed_at: str | None = None
+    raw_payload: str | None = None
+    results: List[LabResultItem] = Field(min_length=1)
+
+
+class LabResultResponse(BaseModel):
+    result_id: str
+    visit_id: str
+    source_machine: str
+    test_code: str
+    test_name: str
+    value: str
+    unit: str | None
+    flag: str | None
+    reference_range: str | None
+    observed_at: str
+    received_at: str
+
+
 class VisitResponse(BaseModel):
     visit_id: str
     patient_id: str
@@ -230,6 +303,7 @@ class VisitResponse(BaseModel):
     weight: float | None
     status: str
     created_at: str
+    lab_results: List[LabResultResponse] = Field(default_factory=list)
 
 
 class VisitStatusUpdate(BaseModel):
@@ -388,6 +462,21 @@ def get_patient_by_id(patient_id: str):
     return PatientResponse(**dict(patient))
 
 
+def _fetch_lab_results_for_visit(
+    connection: sqlite3.Connection, visit_id: str
+) -> List[LabResultResponse]:
+    rows = connection.execute(
+        """
+        SELECT *
+        FROM lab_results
+        WHERE visit_id = ?
+        ORDER BY observed_at ASC
+        """,
+        (visit_id,),
+    ).fetchall()
+    return [LabResultResponse(**dict(row)) for row in rows]
+
+
 # CREATE PATIENT VISIT
 
 @app.post("/api/visits", response_model=VisitResponse)
@@ -457,6 +546,7 @@ def create_visit(visit: VisitCreate):
         weight=visit.weight,
         status="pending",
         created_at=created_at,
+        lab_results=[],
     )
 
 
@@ -495,7 +585,13 @@ def get_patient_visits(patient_id: str):
             (patient_id,),
         ).fetchall()
 
-    return [VisitResponse(**dict(visit)) for visit in visits]
+        return [
+            VisitResponse(
+                **dict(visit),
+                lab_results=_fetch_lab_results_for_visit(connection, visit["visit_id"]),
+            )
+            for visit in visits
+        ]
 
 
 # UPDATE VISIT STATUS
@@ -528,6 +624,112 @@ def update_visit_status(
         "visit_id": visit_id,
         "status": update.status,
     }
+
+
+# LAB RESULT INGESTION
+#
+# Target for every diagnostic-machine adapter (a serial/ASTM-HL7 listener next
+# to an analyzer, a watcher on a machine's companion PC, etc.). An adapter
+# normalizes whatever that instrument speaks into this one shape and POSTs it
+# here; this endpoint only has to know one format no matter how many more
+# machines/vendors are added later. It is meant to be reachable from the lab's
+# own network only, not the public internet.
+
+@app.post("/api/lab-results/ingest", response_model=List[LabResultResponse])
+def ingest_lab_results(payload: LabResultIngest):
+
+    visit_id = payload.sample_id.strip()
+    observed_at = payload.observed_at or datetime.now(timezone.utc).isoformat()
+    received_at = datetime.now(timezone.utc).isoformat()
+    source_machine = payload.source_machine.strip()
+
+    with get_connection() as connection:
+
+        visit = connection.execute(
+            "SELECT visit_id FROM visits WHERE visit_id = ?",
+            (visit_id,),
+        ).fetchone()
+
+        if visit is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No visit found for sample ID '{visit_id}'.",
+            )
+
+        created: List[LabResultResponse] = []
+
+        for item in payload.results:
+            result_id = str(uuid4())
+            unit = (item.unit or "").strip() or None
+            flag = (item.flag or "").strip() or None
+            reference_range = (item.reference_range or "").strip() or None
+
+            connection.execute(
+                """
+                INSERT INTO lab_results (
+                    result_id, visit_id, source_machine, test_code, test_name,
+                    value, unit, flag, reference_range, observed_at, received_at,
+                    raw_payload
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    result_id,
+                    visit_id,
+                    source_machine,
+                    item.test_code.strip(),
+                    item.test_name.strip(),
+                    item.value.strip(),
+                    unit,
+                    flag,
+                    reference_range,
+                    observed_at,
+                    received_at,
+                    payload.raw_payload,
+                ),
+            )
+
+            created.append(
+                LabResultResponse(
+                    result_id=result_id,
+                    visit_id=visit_id,
+                    source_machine=source_machine,
+                    test_code=item.test_code.strip(),
+                    test_name=item.test_name.strip(),
+                    value=item.value.strip(),
+                    unit=unit,
+                    flag=flag,
+                    reference_range=reference_range,
+                    observed_at=observed_at,
+                    received_at=received_at,
+                )
+            )
+
+    return created
+
+
+# GET LAB RESULTS FOR A VISIT
+
+@app.get(
+    "/api/lab-results/visit/{visit_id}",
+    response_model=List[LabResultResponse],
+)
+def get_visit_lab_results(visit_id: str):
+
+    with get_connection() as connection:
+
+        visit = connection.execute(
+            "SELECT visit_id FROM visits WHERE visit_id = ?",
+            (visit_id,),
+        ).fetchone()
+
+        if visit is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Visit not found.",
+            )
+
+        return _fetch_lab_results_for_visit(connection, visit_id)
 
 
 # CHAT API

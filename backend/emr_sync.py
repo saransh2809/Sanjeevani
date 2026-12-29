@@ -126,94 +126,112 @@ def initialize_sync_queue() -> None:
         """)
 
         # Automatically queue newly registered patients (recreate to include identity fields).
-        connection.execute("DROP TRIGGER IF EXISTS queue_new_patient")
-        connection.execute("""
-            CREATE TRIGGER queue_new_patient
-            AFTER INSERT ON patients
-            BEGIN
-                INSERT INTO emr_sync_queue (
-                    queue_id,
-                    entity_type,
-                    entity_id,
-                    payload,
-                    status,
-                    created_at,
-                    updated_at
-                )
-                VALUES (
-                    lower(hex(randomblob(16))),
-                    'patient',
-                    NEW.patient_id,
-                    json_object(
-                        'patient_id', NEW.patient_id,
-                        'name', NEW.name,
-                        'age', NEW.age,
-                        'gender', NEW.gender,
-                        'mobile', NEW.mobile,
-                        'village', NEW.village,
-                        'dob', NEW.dob,
-                        'aadhaar_last4', NEW.aadhaar_last4,
-                        'abha_id', NEW.abha_id,
-                        'abha_address', NEW.abha_address,
-                        'id_source', NEW.id_source,
-                        'first_name', NEW.first_name,
-                        'last_name', NEW.last_name,
-                        'hindi_name', NEW.hindi_name,
-                        'house_street', NEW.house_street,
-                        'gram_panchayat', NEW.gram_panchayat,
-                        'tehsil', NEW.tehsil,
-                        'district', NEW.district,
-                        'state', NEW.state,
-                        'father_husband_name', NEW.father_husband_name,
-                        'caste', NEW.caste,
-                        'blood_group', NEW.blood_group,
-                        'smart_card_holder', NEW.smart_card_holder,
-                        'ayushman_id', NEW.ayushman_id
-                    ),
-                    'pending',
-                    strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
-                    strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                );
-            END;
-        """)
+        #
+        # This module runs its initializer unconditionally at import time,
+        # which can happen (via backend.main importing backend.emr_routes)
+        # before backend.main's own initialize_database() has created
+        # `patients` -- notably on a brand-new database with no pre-existing
+        # file. Skip the trigger in that case; backend.main re-invokes this
+        # function once `patients` actually exists, which then creates it.
+        patients_table_exists = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='patients'"
+        ).fetchone() is not None
 
-        # Automatically queue newly registered visits.
-        connection.execute("""
-            CREATE TRIGGER IF NOT EXISTS queue_new_visit
-            AFTER INSERT ON visits
-            BEGIN
-                INSERT INTO emr_sync_queue (
-                    queue_id,
-                    entity_type,
-                    entity_id,
-                    payload,
-                    status,
-                    created_at,
-                    updated_at
-                )
-                VALUES (
-                    lower(hex(randomblob(16))),
-                    'visit',
-                    NEW.visit_id,
-                    json_object(
-                        'visit_id', NEW.visit_id,
-                        'patient_id', NEW.patient_id,
-                        'symptoms', NEW.symptoms,
-                        'temperature', NEW.temperature,
-                        'systolic_bp', NEW.systolic_bp,
-                        'diastolic_bp', NEW.diastolic_bp,
-                        'pulse', NEW.pulse,
-                        'spo2', NEW.spo2,
-                        'weight', NEW.weight,
-                        'status', NEW.status,
-                        'created_at', NEW.created_at
-                    ),
-                    'pending',
-                    strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
-                    strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                );
-            END;
-        """)
+        if patients_table_exists:
+            connection.execute("DROP TRIGGER IF EXISTS queue_new_patient")
+            connection.execute("""
+                CREATE TRIGGER queue_new_patient
+                AFTER INSERT ON patients
+                BEGIN
+                    INSERT INTO emr_sync_queue (
+                        queue_id,
+                        entity_type,
+                        entity_id,
+                        payload,
+                        status,
+                        created_at,
+                        updated_at
+                    )
+                    VALUES (
+                        lower(hex(randomblob(16))),
+                        'patient',
+                        NEW.patient_id,
+                        json_object(
+                            'patient_id', NEW.patient_id,
+                            'name', NEW.name,
+                            'age', NEW.age,
+                            'gender', NEW.gender,
+                            'mobile', NEW.mobile,
+                            'village', NEW.village,
+                            'dob', NEW.dob,
+                            'aadhaar_last4', NEW.aadhaar_last4,
+                            'abha_id', NEW.abha_id,
+                            'abha_address', NEW.abha_address,
+                            'id_source', NEW.id_source,
+                            'first_name', NEW.first_name,
+                            'last_name', NEW.last_name,
+                            'hindi_name', NEW.hindi_name,
+                            'house_street', NEW.house_street,
+                            'gram_panchayat', NEW.gram_panchayat,
+                            'tehsil', NEW.tehsil,
+                            'district', NEW.district,
+                            'state', NEW.state,
+                            'father_husband_name', NEW.father_husband_name,
+                            'caste', NEW.caste,
+                            'blood_group', NEW.blood_group,
+                            'smart_card_holder', NEW.smart_card_holder,
+                            'ayushman_id', NEW.ayushman_id
+                        ),
+                        'pending',
+                        strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+                        strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                    );
+                END;
+            """)
+
+        # Same bootstrap-order concern as `patients` above: `visits` may not
+        # exist yet on this pass either.
+        visits_table_exists = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='visits'"
+        ).fetchone() is not None
+
+        if visits_table_exists:
+            connection.execute("""
+                CREATE TRIGGER IF NOT EXISTS queue_new_visit
+                AFTER INSERT ON visits
+                BEGIN
+                    INSERT INTO emr_sync_queue (
+                        queue_id,
+                        entity_type,
+                        entity_id,
+                        payload,
+                        status,
+                        created_at,
+                        updated_at
+                    )
+                    VALUES (
+                        lower(hex(randomblob(16))),
+                        'visit',
+                        NEW.visit_id,
+                        json_object(
+                            'visit_id', NEW.visit_id,
+                            'patient_id', NEW.patient_id,
+                            'symptoms', NEW.symptoms,
+                            'temperature', NEW.temperature,
+                            'systolic_bp', NEW.systolic_bp,
+                            'diastolic_bp', NEW.diastolic_bp,
+                            'pulse', NEW.pulse,
+                            'spo2', NEW.spo2,
+                            'weight', NEW.weight,
+                            'status', NEW.status,
+                            'created_at', NEW.created_at
+                        ),
+                        'pending',
+                        strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+                        strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                    );
+                END;
+            """)
 
         connection.commit()
 
