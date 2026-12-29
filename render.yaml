@@ -1,0 +1,12 @@
+﻿services:
+  - type: web
+    name: sanjeevani-kiosk-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: BAHMNI_ENABLED
+        value: "false"
+      - key: ALLOWED_ORIGINS
+        value: "*"

@@ -1,18 +1,58 @@
 ﻿import { useEffect, useRef, useState } from 'react'
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
 import { AlertIcon, CheckIcon, CloseIcon, QrIcon, ShieldIcon } from './Icons'
+import { LiveDocumentScanner } from './LiveDocumentScanner'
 
 export interface OcrExtractedFields {
   name: string; hindi_name?: string; dob: string; dob_estimated?: boolean; age: string; age_months?: string; age_days?: string; gender: string; mobile: string; village: string
   house_street?: string; gram_panchayat?: string; tehsil?: string; district?: string; state?: string; father_husband_name?: string
-  aadhaar_last4: string; masked_aadhaar: string; abha_id: string; abha_address: string
+  aadhaar_last4: string; aadhaar_number?: string; masked_aadhaar: string; abha_id: string; abha_address: string
+}
+
+export interface OcrQuality {
+  score: number | null
+  level: string
+  width?: number | null
+  height?: number | null
+  issues: string[]
 }
 
 export interface OcrScanResult {
   document_type: string
   id_source: 'manual' | 'ocr_aadhaar' | 'ocr_abha' | 'qr_scan'
   extracted_fields: OcrExtractedFields
+  confidence?: number | null
+  field_confidence?: Record<string, number>
+  quality?: OcrQuality
+  requires_staff_review?: boolean
   warnings: string[]
+}
+
+// Verhoeff checksum, as used by UIDAI for Aadhaar numbers — lets the typed
+// Aadhaar option (below) reject a mistyped number immediately, the same way
+// a misread QR would be caught server-side.
+const VERHOEFF_D = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+  [2, 3, 4, 0, 1, 7, 8, 9, 5, 6], [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+  [4, 0, 1, 2, 3, 9, 5, 6, 7, 8], [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+  [6, 5, 9, 8, 7, 1, 0, 4, 3, 2], [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+  [8, 7, 6, 5, 9, 3, 2, 1, 0, 4], [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+]
+const VERHOEFF_P = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+  [5, 8, 0, 3, 7, 9, 6, 1, 4, 2], [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+  [9, 4, 5, 3, 1, 2, 6, 8, 7, 0], [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+  [2, 7, 9, 3, 8, 0, 6, 4, 1, 5], [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+]
+
+function isValidAadhaarNumber(digits: string): boolean {
+  if (!/^\d{12}$/.test(digits)) return false
+  let checksum = 0
+  const reversed = digits.split('').reverse()
+  for (let i = 0; i < reversed.length; i++) {
+    checksum = VERHOEFF_D[checksum][VERHOEFF_P[i % 8][Number(reversed[i])]]
+  }
+  return checksum === 0
 }
 
 export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onExtracted: (r: OcrScanResult) => void }) {
@@ -26,7 +66,10 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
   const [error, setError] = useState('')
   const [warnings, setWarnings] = useState<string[]>([])
   const [scannedDoc, setScannedDoc] = useState('')
-  const [filledLabels, setFilledLabels] = useState<string[]>([])
+  const [filledLabels, setFilledLabels] = useState<Array<{ label: string; conf?: number }>>([])
+  const [scanConfidence, setScanConfidence] = useState<number | null>(null)
+  const [scanQuality, setScanQuality] = useState<OcrQuality | null>(null)
+  const [aadhaarInput, setAadhaarInput] = useState('')
 
   useEffect(() => {
     fetch('/api/ocr/status')
@@ -57,24 +100,28 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
 
   const recordResult = (result: OcrScanResult) => {
     const f = result.extracted_fields
-    const labels: string[] = []
-    if (f.name) labels.push('Name')
-    if (f.hindi_name) labels.push('Hindi Name')
-    if (f.dob) labels.push('DOB')
-    if (f.age) labels.push(f.dob_estimated ? 'Age (est.)' : 'Age')
-    if (f.gender) labels.push('Gender')
-    if (f.father_husband_name) labels.push('Father/Husband')
-    if (f.house_street) labels.push('Street')
-    if (f.village) labels.push('Village')
-    if (f.gram_panchayat) labels.push('PO/GP')
-    if (f.tehsil) labels.push('Tehsil')
-    if (f.district) labels.push('District')
-    if (f.state) labels.push('State')
-    if (f.mobile) labels.push('Mobile')
-    if (f.aadhaar_last4) labels.push(`Aadhaar ••••${f.aadhaar_last4}`)
-    if (f.abha_id) labels.push('ABHA ID')
-    if (f.abha_address) labels.push('ABHA Addr')
+    const fc = result.field_confidence ?? {}
+    const labels: Array<{ label: string; conf?: number }> = []
+    if (f.name) labels.push({ label: 'Name', conf: fc.name })
+    if (f.hindi_name) labels.push({ label: 'Hindi Name', conf: fc.hindi_name })
+    if (f.dob) labels.push({ label: 'DOB', conf: fc.dob })
+    if (f.age) labels.push({ label: f.dob_estimated ? 'Age (est.)' : 'Age', conf: fc.age })
+    if (f.gender) labels.push({ label: 'Gender', conf: fc.gender })
+    if (f.father_husband_name) labels.push({ label: 'Father/Husband', conf: fc.father_husband_name })
+    if (f.house_street) labels.push({ label: 'Street', conf: fc.house_street })
+    if (f.village) labels.push({ label: 'Village', conf: fc.village })
+    if (f.gram_panchayat) labels.push({ label: 'PO/GP', conf: fc.gram_panchayat })
+    if (f.tehsil) labels.push({ label: 'Tehsil', conf: fc.tehsil })
+    if (f.district) labels.push({ label: 'District', conf: fc.district })
+    if (f.state) labels.push({ label: 'State', conf: fc.state })
+    if (f.mobile) labels.push({ label: 'Mobile', conf: fc.mobile })
+    if (f.aadhaar_number) labels.push({ label: `Aadhaar ••••${f.aadhaar_number.slice(-4)} (checked for duplicates)` })
+    else if (f.aadhaar_last4) labels.push({ label: `Aadhaar ••••${f.aadhaar_last4}`, conf: fc.aadhaar_last4 })
+    if (f.abha_id) labels.push({ label: 'ABHA ID', conf: fc.abha_id })
+    if (f.abha_address) labels.push({ label: 'ABHA Addr', conf: fc.abha_address })
     setFilledLabels(labels)
+    setScanConfidence(typeof result.confidence === 'number' ? result.confidence : null)
+    setScanQuality(result.quality ?? null)
     setScannedDoc(result.document_type)
     setWarnings(Array.isArray(result.warnings) ? result.warnings : [])
     onExtracted(result)
@@ -85,62 +132,7 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
     setQrActive(false)
   }
 
-  const startQr = async () => {
-    setError(''); setScannedDoc(''); setWarnings([]); setQrActive(true)
-    setTimeout(async () => {
-      try {
-        const scanner = new Html5Qrcode('kc-id-qr-reader', {
-          verbose: false,
-          formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
-          experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-        })
-        scannerRef.current = scanner
-        const onDecoded = async (decoded: string) => {
-          await stopQr()
-          try {
-            const result = await decodeQrViaBackend(decoded)
-            recordResult(result)
-          } catch (err) {
-            setError(err instanceof Error ? err.message : 'Unable to parse scanned QR.')
-          }
-        }
-        const config = {
-          fps: 10,
-          disableFlip: false,
-          videoConstraints: {
-            facingMode: 'environment',
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-          },
-        }
-        try {
-          await scanner.start({ facingMode: 'environment' }, config, onDecoded, () => {})
-        } catch {
-          const cams = await Html5Qrcode.getCameras()
-          if (!cams.length) throw new Error('No camera found. Use "Upload Aadhaar / QR" instead.')
-          await scanner.start(
-            cams[0].id,
-            {
-              fps: 10,
-              disableFlip: false,
-              videoConstraints: {
-                deviceId: { exact: cams[0].id },
-                width: { ideal: 1920 },
-                height: { ideal: 1080 },
-              },
-            },
-            onDecoded,
-            () => {},
-          )
-        }
-      } catch (err) {
-        setQrActive(false)
-        setError(err instanceof Error ? err.message : 'Unable to start camera. Use "Upload Aadhaar / QR".')
-      }
-    }, 100)
-  }
-
-  const scanFileDirect = async (targetFile: File) => {
+  const scanFileDirect = async (targetFile: File): Promise<boolean> => {
     setScanning(true); setError(''); setWarnings([]); setScannedDoc('')
     try {
       let qrDecodedText: string | null = null
@@ -158,7 +150,7 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
       if (qrDecodedText) {
         const result = await decodeQrViaBackend(qrDecodedText)
         recordResult(result)
-        return
+        return true
       }
 
       if (ocrState !== 'ready') {
@@ -171,37 +163,13 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
       const data = await res.json().catch(() => null)
       if (!res.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : 'Unable to scan card.')
       recordResult(data as OcrScanResult)
+      return true
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Scan failed. Try holding steady or upload a photo.')
+      return false
     } finally {
       setScanning(false)
     }
-  }
-
-  const captureFrameAndScan = async () => {
-    const video = document.querySelector('#kc-id-qr-reader video') as HTMLVideoElement | null
-    if (!video || !video.videoWidth || !video.videoHeight) {
-      setError('Camera frame not ready yet. Wait a second and try again.')
-      return
-    }
-    const canvas = document.createElement('canvas')
-    canvas.width = video.videoWidth
-    canvas.height = video.videoHeight
-    const ctx = canvas.getContext('2d')
-    if (!ctx) {
-      setError('Unable to capture camera frame.')
-      return
-    }
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-    if (!blob) {
-      setError('Could not capture image from camera.')
-      return
-    }
-    const captured = new File([blob], 'camera-capture.png', { type: 'image/png' })
-    await stopQr()
-    handleFileChange(captured)
-    await scanFileDirect(captured)
   }
 
   const handleFileChange = (nextFile: File | null) => {
@@ -218,6 +186,32 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
     await scanFileDirect(file)
   }
 
+  // Third way to start registration: type the Aadhaar number by hand. This
+  // feeds the same onExtracted path as a QR scan or OCR upload, so the rest
+  // of the form fills in (what it can) and the duplicate-registration check
+  // runs exactly the same way regardless of which of the three was used.
+  const useTypedAadhaar = () => {
+    setError('')
+    if (!isValidAadhaarNumber(aadhaarInput)) {
+      setError(isHindi ? 'कृपया 12 अंकों का सही आधार नंबर दर्ज करें।' : 'Please enter a valid 12-digit Aadhaar number.')
+      return
+    }
+    recordResult({
+      document_type: 'manual_aadhaar_entry',
+      id_source: 'manual',
+      extracted_fields: {
+        name: '', dob: '', age: '', gender: '', mobile: '', village: '',
+        aadhaar_last4: aadhaarInput.slice(-4), aadhaar_number: aadhaarInput,
+        masked_aadhaar: `XXXX-XXXX-${aadhaarInput.slice(-4)}`, abha_id: '', abha_address: '',
+      },
+      warnings: [
+        isHindi
+          ? 'केवल आधार नंबर से UIDAI बिना e-KYC (OTP/बायोमेट्रिक) के नाम/जन्मतिथि/पता नहीं देता। ऑटो-फ़िल करने के लिए आधार QR स्कैन करें या कार्ड की फोटो अपलोड करें।'
+          : 'UIDAI does not allow fetching name, DOB, or address from an Aadhaar number alone without e-KYC (OTP/biometric). To autofill details, scan the Aadhaar QR or upload a card photo.',
+      ],
+    })
+  }
+
   return (
     <div className="rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
       <div id="kc-id-qr-file-hidden" className="hidden" />
@@ -225,7 +219,7 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
         <div className="flex items-center gap-2">
           <ShieldIcon size={15} className="text-[var(--color-accent)]" />
           <h2 className="text-[13px] font-semibold text-[var(--color-text)]">
-            {isHindi ? 'QR या आधार / ABHA स्कैन करें' : 'Scan QR or Aadhaar / ABHA'}
+            {isHindi ? 'QR स्कैन करें, फ़ोटो अपलोड करें, या आधार नंबर टाइप करें' : 'Scan QR, Upload a Photo, or Type Aadhaar Number'}
           </h2>
         </div>
         <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-medium ${ocrState === 'ready' ? 'border-[var(--color-ok-border)] bg-[var(--color-ok-bg)] text-[var(--color-ok)]' : 'border-[var(--color-warn-border)] bg-[var(--color-warn-bg)] text-[var(--color-warn)]'}`}>
@@ -236,18 +230,21 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {!qrActive ? (
-          <button type="button" onClick={() => void startQr()} className="inline-flex h-8 items-center gap-1.5 rounded-[7px] bg-[var(--color-accent)] px-3.5 text-xs font-semibold text-[var(--color-accent-fg)] hover:bg-[var(--color-accent-strong)]">
-            <QrIcon size={13} />{isHindi ? 'कैमरा QR स्कैन' : 'Scan QR (Camera)'}
+          <button
+            type="button"
+            onClick={() => { setError(''); setScannedDoc(''); setWarnings([]); setQrActive(true) }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-[7px] bg-[var(--color-accent)] px-3.5 text-xs font-semibold text-[var(--color-accent-fg)] hover:bg-[var(--color-accent-strong)]"
+          >
+            <QrIcon size={13} />{isHindi ? 'ऑटो कैमरा स्कैन (QR / दस्तावेज़)' : 'Auto Scan (Camera)'}
           </button>
         ) : (
-          <>
-            <button type="button" onClick={() => void captureFrameAndScan()} disabled={scanning} className="inline-flex h-8 items-center gap-1.5 rounded-[7px] bg-[var(--color-accent)] px-3.5 text-xs font-semibold text-[var(--color-accent-fg)] hover:bg-[var(--color-accent-strong)] disabled:opacity-50">
-              <QrIcon size={13} />{isHindi ? 'फ़ोटो लेकर स्कैन करें' : 'Capture & Scan'}
-            </button>
-            <button type="button" onClick={() => void stopQr()} className="inline-flex h-8 items-center gap-1 rounded-[7px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] px-3 text-xs font-medium">
-              <CloseIcon size={13} />{isHindi ? 'कैमरा बंद करें' : 'Stop Camera'}
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={() => setQrActive(false)}
+            className="inline-flex h-8 items-center gap-1 rounded-[7px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] px-3 text-xs font-medium"
+          >
+            <CloseIcon size={13} />{isHindi ? 'कैमरा बंद करें' : 'Close Scanner'}
+          </button>
         )}
 
         <label className="inline-flex h-8 cursor-pointer items-center rounded-[7px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] px-3 text-xs font-medium text-[var(--color-text)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]">
@@ -267,15 +264,45 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
         )}
       </div>
 
+      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-medium text-[var(--color-muted)]">{isHindi ? 'या' : 'Or'}</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          maxLength={12}
+          value={aadhaarInput}
+          onChange={(e) => { setAadhaarInput(e.target.value.replace(/\D/g, '').slice(0, 12)); setError('') }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); useTypedAadhaar() } }}
+          placeholder={isHindi ? '12 अंकों का आधार नंबर टाइप करें' : 'Type 12-digit Aadhaar number'}
+          className="font-mono-num h-8 w-64 rounded-[7px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] px-2.5 text-xs text-[var(--color-text)] placeholder:text-[var(--color-muted)] focus:border-[var(--color-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/20"
+        />
+        <button
+          type="button"
+          onClick={useTypedAadhaar}
+          disabled={aadhaarInput.length !== 12}
+          className="inline-flex h-8 items-center gap-1.5 rounded-[7px] bg-[var(--color-accent)] px-3.5 text-xs font-semibold text-[var(--color-accent-fg)] hover:bg-[var(--color-accent-strong)] disabled:opacity-50"
+        >
+          {isHindi ? 'आधार नंबर से पंजीकृत करें' : 'Register with this Aadhaar Number'}
+        </button>
+      </div>
+
       {qrActive && (
-        <div className="mx-auto mt-3 max-w-lg overflow-hidden rounded-[8px] border border-[var(--color-border)] bg-[#0b1116] p-2">
-          <div id="kc-id-qr-reader" className="w-full" />
-          <p className="mt-1.5 text-center text-[11px] text-slate-300">
-            {isHindi
-              ? 'QR को कैमरे के पास स्थिर रखें — या "फ़ोटो लेकर स्कैन करें" दबाएं।'
-              : 'Hold the Aadhaar QR steady close to the lens — or click "Capture & Scan".'}
-          </p>
-        </div>
+        <LiveDocumentScanner
+          isHindi={isHindi}
+          onCaptureFile={async (capturedFile, meta) => {
+            handleFileChange(capturedFile)
+            const ok = await scanFileDirect(capturedFile)
+            if (ok && meta.warped) {
+              setWarnings((prev) =>
+                prev.includes('Auto perspective-corrected from live camera.')
+                  ? prev
+                  : ['Auto perspective-corrected from live camera.', ...prev],
+              )
+            }
+            return ok
+          }}
+          onClose={() => setQrActive(false)}
+        />
       )}
 
       {previewUrl && (
@@ -291,15 +318,34 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
             {scannedDoc === 'unknown' ? <AlertIcon size={13} /> : <CheckIcon size={13} />}
             {scannedDoc === 'unknown'
               ? 'Could not read QR or text clearly — try a closer, well-lit crop of the card or QR.'
-              : `Scanned (${scannedDoc.toUpperCase()}) — review the pre-filled fields below.`}
+              : scannedDoc === 'manual_aadhaar_entry'
+                ? (isHindi ? 'आधार नंबर दर्ज हो गया — नीचे शेष विवरण भरें।' : 'Aadhaar number recorded — fill in the remaining details below.')
+                : `Scanned (${scannedDoc.toUpperCase()}) — review the pre-filled fields below.`}
           </p>
+          {(scanQuality?.score != null || scanConfidence != null) && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+              {scanQuality?.score != null && (
+                <span className={`rounded-full border px-2 py-0.5 font-medium ${scanQuality.level === 'good' ? 'border-[var(--color-ok-border)] bg-[var(--color-panel)] text-[var(--color-ok)]' : scanQuality.level === 'fair' ? 'border-[var(--color-warn-border)] bg-[var(--color-warn-bg)] text-[var(--color-warn)]' : 'border-[var(--color-err-border)] bg-[var(--color-err-bg)] text-[var(--color-err)]'}`}>
+                  Image Quality: {scanQuality.level.toUpperCase()} ({scanQuality.score}/100)
+                </span>
+              )}
+              {scanConfidence != null && (
+                <span className={`rounded-full border px-2 py-0.5 font-medium ${scanConfidence >= 80 ? 'border-[var(--color-ok-border)] bg-[var(--color-panel)] text-[var(--color-ok)]' : 'border-[var(--color-warn-border)] bg-[var(--color-warn-bg)] text-[var(--color-warn)]'}`}>
+                  OCR Confidence: {scanConfidence}%
+                </span>
+              )}
+            </div>
+          )}
           {filledLabels.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {filledLabels.map((lbl) => (
-                <span key={lbl} className="rounded-full border border-[var(--color-ok-border)] bg-[var(--color-panel)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--color-ok)]">
-                  ✓ {lbl}
-                </span>
-              ))}
+              {filledLabels.map((item) => {
+                const low = typeof item.conf === 'number' && item.conf < 80
+                return (
+                  <span key={item.label} className={`rounded-full border px-2 py-0.5 text-[10.5px] font-medium ${low ? 'border-[var(--color-warn-border)] bg-[var(--color-warn-bg)] text-[var(--color-warn)]' : 'border-[var(--color-ok-border)] bg-[var(--color-panel)] text-[var(--color-ok)]'}`}>
+                    {low ? '?' : '✓'} {item.label}{typeof item.conf === 'number' ? ` (${item.conf}%)` : ''}
+                  </span>
+                )
+              })}
             </div>
           )}
           {warnings.length > 0 && <ul className="mt-1 list-disc pl-5 text-[11px] text-[var(--color-text-secondary)]">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>}

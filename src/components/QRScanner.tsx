@@ -80,7 +80,7 @@ export function QRScanner({ onPatientFound, onClose }: QRScannerProps) {
         </button>
       </div>
       <div className="p-5">
-        <div className="mx-auto max-w-xs overflow-hidden rounded-[8px] border border-[var(--color-border)] bg-[#0b1116] p-2">
+        <div className="mx-auto max-w-xs overflow-hidden rounded-[8px] border border-[var(--color-border)] bg-[#1b1414] p-2">
           <div id="kiosksconnect-qr-reader" className="w-full" />
         </div>
         <p role="status" className="mt-3 text-center text-xs font-medium text-[var(--color-text-secondary)]">

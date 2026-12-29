@@ -59,7 +59,7 @@ export function PatientQR({ patientId, name, age, gender, mobile, village, abhaI
             </p>
             {(abhaId || aadhaarLast4) && (
               <p className="font-mono-num text-[11px] text-[var(--color-text-secondary)]">
-                {[abhaId ? `ABHA: ` : null, aadhaarLast4 ? `Aadhaar: XXXX-XXXX-` : null].filter(Boolean).join(' · ')}
+                {[abhaId ? `ABHA: ${abhaId}` : null, aadhaarLast4 ? `Aadhaar: XXXX-XXXX-${aadhaarLast4}` : null].filter(Boolean).join(' · ')}
               </p>
             )}
           </div>

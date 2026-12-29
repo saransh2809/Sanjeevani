@@ -1,4 +1,4 @@
-from typing import Any, Dict, Literal
+﻿from typing import Any, Dict, Literal
 from collections import Counter
 
 from pydantic import BaseModel, Field
@@ -12,6 +12,7 @@ from backend.emr_sync import (
     get_sync_record,
     get_sync_history,
     update_sync_status,
+    delete_sync_record,
 )
 
 
@@ -117,6 +118,7 @@ def get_queue_summary():
         "processing": status_counts.get("processing", 0),
         "synced": status_counts.get("synced", 0),
         "failed": status_counts.get("failed", 0),
+        "requires_review": status_counts.get("requires_review", 0),
         "patient_records": type_counts.get("patient", 0),
         "visit_records": type_counts.get("visit", 0),
         "live_bahmni_connection": False,
@@ -243,6 +245,17 @@ def retry_failed_record(queue_id: str):
     )
 
 
+@router.delete("/queue/{queue_id}")
+def delete_queue_record(queue_id: str):
+    try:
+        return delete_sync_record(queue_id)
+    except ValueError as error:
+        message = str(error)
+        if message == "Queue record not found.":
+            raise HTTPException(status_code=404, detail=message)
+        raise HTTPException(status_code=409, detail=message)
+
+
 @router.get("/config-check")
 def check_emr_write_config():
     """Report Bahmni write-readiness and missing `.env` UUID keys (no secrets exposed)."""
@@ -318,12 +331,30 @@ def sync_queue_record_to_bahmni(queue_id: str):
                 status_code=503,
                 detail=f"Missing required patient UUID env vars: {', '.join(missing)}",
             )
-        payload = build_openmrs_patient_payload(record["payload"], cfg)
         if record["status"] == "failed":
             update_sync_status(queue_id, expected_status="failed", new_status="pending")
             update_sync_status(queue_id, expected_status="pending", new_status="processing")
         elif record["status"] == "pending":
             update_sync_status(queue_id, expected_status="pending", new_status="processing")
+
+        # Ask Bahmni's own ID generator for the real identifier instead of
+        # reusing the kiosk's local K-GAN-... id: this is what keeps a
+        # patient registered offline from ever colliding with a patient
+        # already registered at Ganiyari (or any other branch) directly in
+        # Bahmni, and keeps them in Ganiyari's own GAN sequence.
+        identifier_prefix = os.getenv("BAHMNI_IDENTIFIER_PREFIX", "GAN").strip() or "GAN"
+        try:
+            bahmni_identifier = client.generate_identifier(identifier_prefix)
+        except BahmniConnectionError as err:
+            update_sync_status(
+                queue_id,
+                expected_status="processing",
+                new_status="failed",
+                error_message=f"Could not obtain a Bahmni patient identifier: {err}",
+            )
+            raise HTTPException(status_code=503, detail=f"Could not obtain a Bahmni patient identifier: {err}") from None
+
+        payload = build_openmrs_patient_payload(record["payload"], cfg, identifier_value=bahmni_identifier)
         try:
             response = client.create_patient(payload)
         except BahmniConnectionError as err:
@@ -335,8 +366,20 @@ def sync_queue_record_to_bahmni(queue_id: str):
             )
             raise HTTPException(status_code=503, detail=str(err)) from None
 
+        from backend.emr_sync import get_connection as get_db_connection
+        with get_db_connection() as conn:
+            conn.execute(
+                "UPDATE patients SET emr_identifier = ? WHERE patient_id = ?",
+                (bahmni_identifier, record["entity_id"]),
+            )
+
         updated = update_sync_status(queue_id, expected_status="processing", new_status="synced")
-        return {"status": "synced", "record": updated, "bahmni_response": response}
+        return {
+            "status": "synced",
+            "record": updated,
+            "bahmni_response": response,
+            "emr_identifier": bahmni_identifier,
+        }
 
     missing = missing_visit_config_keys(cfg)
     if missing:
@@ -348,3 +391,67 @@ def sync_queue_record_to_bahmni(queue_id: str):
         status_code=501,
         detail="Live visit sync requires mapping local patient_id to Bahmni patient UUID; verify at Ganiyari first.",
     )
+
+
+class ReviewFlagRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+@router.post("/queue/{queue_id}/review")
+def flag_record_for_review(queue_id: str, request: ReviewFlagRequest):
+    rec = get_sync_record(queue_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Queue record not found.")
+    return change_queue_status(
+        queue_id=queue_id,
+        expected_status=rec["status"],
+        new_status="requires_review",
+        error_message=request.reason,
+    )
+
+
+@router.post("/queue/{queue_id}/resolve-review")
+def resolve_record_review(queue_id: str):
+    return change_queue_status(
+        queue_id=queue_id,
+        expected_status="requires_review",
+        new_status="pending",
+    )
+
+
+@router.post("/queue/run-pending")
+def run_pending_batch(limit: int = 10):
+    """Safely process pending queue items when Bahmni is enabled & configured.
+
+    Never marks records synced when Bahmni is disabled or unreachable.
+    """
+    import os
+    enabled = os.getenv("BAHMNI_ENABLED", "false").strip().lower() == "true"
+    if not enabled:
+        pending_count = sum(1 for rec in get_sync_queue() if rec["status"] == "pending")
+        return {
+            "bahmni_enabled": False,
+            "attempted": 0,
+            "synced": 0,
+            "failed": 0,
+            "pending_remaining": pending_count,
+            "message": "Bahmni integration is disabled. Pending records remain safely queued for retry.",
+        }
+
+    records = [rec for rec in get_sync_queue() if rec["status"] == "pending"][: max(1, min(limit, 50))]
+    synced = 0
+    failed = 0
+    for rec in records:
+        try:
+            sync_queue_record_to_bahmni(rec["queue_id"])
+            synced += 1
+        except HTTPException:
+            failed += 1
+    return {
+        "bahmni_enabled": True,
+        "attempted": len(records),
+        "synced": synced,
+        "failed": failed,
+        "pending_remaining": sum(1 for rec in get_sync_queue() if rec["status"] == "pending"),
+        "message": f"Processed {len(records)} pending record(s).",
+    }

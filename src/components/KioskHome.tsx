@@ -1,5 +1,12 @@
-﻿import { useLanguage } from '../i18n/LanguageContext'
-import { ArrowRightIcon, MessageIcon, SearchIcon, StopIcon, UserPlusIcon, VolumeIcon } from './Icons'
+import { useLanguage } from '../i18n/LanguageContext'
+import { useCentre } from '../contexts/CentreContext'
+import {
+  ArrowRightIcon,
+  BuildingIcon,
+  MapPinIcon,
+  SearchIcon,
+  UserPlusIcon,
+} from './Icons'
 
 type KioskAction = 'new' | 'existing' | 'help'
 
@@ -10,109 +17,167 @@ interface KioskHomeProps {
   isSpeaking?: boolean
 }
 
-export function KioskHome({ onSelect, onSpeak, onStopSpeak, isSpeaking = false }: KioskHomeProps) {
+export function KioskHome({ onSelect }: KioskHomeProps) {
   const { language } = useLanguage()
+  const { centres, visitingCentre, setVisitingCentre } = useCentre()
   const hi = language === 'hi'
 
-  const services = [
-    {
-      id: 'new' as KioskAction,
-      code: '01',
-      title: hi ? 'नया मरीज पंजीकरण' : 'New Patient Registration',
-      icon: UserPlusIcon,
-      featured: true,
-    },
-    {
-      id: 'existing' as KioskAction,
-      code: '02',
-      title: hi ? 'मौजूदा मरीज खोजें' : 'Existing Patient Lookup',
-      icon: SearchIcon,
-      featured: false,
-    },
-    {
-      id: 'help' as KioskAction,
-      code: '03',
-      title: hi ? 'स्वास्थ्य सहायक' : 'Healthcare Assistant',
-      icon: MessageIcon,
-      featured: false,
-    },
-  ]
-
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-8 py-6">
-      <div className="flex flex-col items-center gap-5 text-center">
-        <img
-          src="/jss-logo.jpg"
-          alt="Jan Swasthya Sahyog — People's Health Support Group"
-          className="h-24 w-auto rounded-[8px] border border-[var(--color-border)] object-contain shadow-[var(--shadow-soft)] sm:h-32"
+    <div className="mx-auto flex w-full max-w-[1260px] flex-1 flex-col justify-center gap-7 py-2 lg:gap-8">
+      {/* Split Hero Section with Actual JSS Ganiyari Building Photograph */}
+      <section
+        aria-label="Jan Swasthya Sahyog introduction"
+        className="relative overflow-hidden rounded-[20px] border border-[var(--color-border)] bg-[var(--color-panel)] shadow-[var(--shadow-card)]"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 w-full bg-gradient-to-br from-[var(--color-accent-soft)]/70 via-transparent to-transparent lg:w-3/5"
         />
 
-        <div className="flex flex-wrap items-center justify-center gap-3">
+        <div className="relative grid grid-cols-1 items-stretch lg:grid-cols-[1.08fr_0.92fr]">
+          {/* Left Column: Welcome + Institutional Identity + Visiting Centre Selector */}
+          <div className="flex flex-col justify-center gap-5 px-6 py-8 sm:px-10 sm:py-10 lg:py-12">
+            <p className="inline-flex w-fit items-center gap-2 rounded-full border border-[var(--color-accent-border)] bg-[var(--color-panel)]/90 px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--color-accent)]">
+              <span>{hi ? 'जन स्वास्थ्य सहयोग | पीपल्स हेल्थ सपोर्ट ग्रुप' : "Jan Swasthya Sahyog | People's Health Support Group"}</span>
+            </p>
+
+            <div className="space-y-2.5">
+              <h1 className="text-3xl font-bold leading-[1.12] tracking-[-0.025em] text-[var(--color-text)] sm:text-[2.3rem] lg:text-[2.5rem]">
+                {hi ? (
+                  <>
+                    <span className="block text-[var(--color-accent)]">जन स्वास्थ्य सहयोग</span>
+                    <span className="block">में आपका स्वागत है</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="block">Welcome to</span>
+                    <span className="block text-[var(--color-accent)]">Jan Swasthya Sahyog</span>
+                  </>
+                )}
+              </h1>
+              <p className="text-base font-semibold text-[var(--color-secondary)] sm:text-[17px]">
+                {hi ? 'मरीज़ पंजीकरण एवं पहचान प्रणाली' : 'Patient Registration & Identification System'}
+              </p>
+            </div>
+
+            <div className="h-0.5 w-14 rounded-full bg-[var(--color-accent)]/70" aria-hidden="true" />
+
+            {/* Healthcare Centre Selector (Current Visiting Centre) */}
+            <div className="flex flex-col gap-2.5 pt-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <label
+                  htmlFor="jss-centre-select"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-text)]"
+                >
+                  <MapPinIcon size={14} className="text-[var(--color-accent)]" />
+                  <span>{hi ? 'स्वास्थ्य केंद्र चुनें:' : 'Select Healthcare Centre:'}</span>
+                </label>
+
+                <div className="relative inline-flex items-center">
+                  <BuildingIcon
+                    size={14}
+                    className="pointer-events-none absolute left-3 text-[var(--color-accent)]"
+                  />
+                  <select
+                    id="jss-centre-select"
+                    value={visitingCentre}
+                    onChange={(e) => setVisitingCentre(e.target.value)}
+                    className="h-10 min-w-[235px] appearance-none rounded-[10px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] pl-9 pr-8 text-sm font-medium text-[var(--color-text)] shadow-[var(--shadow-soft)] transition-colors hover:border-[var(--color-accent)] focus:border-[var(--color-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/20"
+                  >
+                    {centres.map((c) => (
+                      <option key={c.centre_code} value={c.centre_code}>
+                        {c.name} — {c.role === 'main_centre' ? (hi ? 'मुख्य केंद्र' : 'Main Centre') : (hi ? 'उप-केंद्र' : 'Sub-centre')}
+                      </option>
+                    ))}
+                  </select>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-3 text-[10px] text-[var(--color-text-secondary)]"
+                  >
+                    ▼
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-[11.5px] text-[var(--color-muted)]">
+                {hi
+                  ? 'यह चयन केवल वर्तमान विज़िट केंद्र निर्धारित करता है — मरीज़ का मूल पंजीकरण केंद्र नहीं बदलता।'
+                  : "Sets today's visiting centre only — never alters a patient's originating centre ID."}
+              </p>
+            </div>
+          </div>
+
+          {/* Right Column: Actual JSS Ganiyari Building Photograph */}
+          <div className="relative flex items-center p-4 pt-0 sm:p-6 sm:pt-0 lg:p-0 lg:pl-4">
+            <div className="jss-hero-photo-frame relative h-[250px] w-full overflow-hidden border-l-0 border-[var(--color-accent)]/20 bg-[var(--color-accent-soft)] sm:h-[320px] lg:h-full lg:min-h-[380px] lg:border-l-[10px] lg:border-[var(--color-accent)]/85">
+              <img
+                src="/ganiyari-building.jpg"
+                alt="Jan Swasthya Sahyog main healthcare centre building in Ganiyari, Chhattisgarh"
+                className="h-full w-full object-cover object-center"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ONLY TWO PRIMARY ACTION CARDS (per design specification) */}
+      <section
+        aria-label="Primary patient actions"
+        className="grid w-full grid-cols-1 gap-5 md:grid-cols-2"
+      >
+        {/* Card 1: New Patient Registration */}
+        <article className="group flex h-full flex-col justify-between gap-5 rounded-[16px] border border-[var(--color-border)] bg-[var(--color-panel)] p-6 shadow-[var(--shadow-soft)] transition-all hover:border-[var(--color-accent-border)] hover:shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:p-7">
+          <div className="flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent)] transition-colors group-hover:bg-[var(--color-accent)] group-hover:text-[var(--color-accent-fg)]">
+              <UserPlusIcon size={24} />
+            </span>
+            <div className="space-y-1.5">
+              <h2 className="text-[19px] font-semibold tracking-[-0.015em] text-[var(--color-text)]">
+                {hi ? 'नया मरीज पंजीकरण' : 'New Patient Registration'}
+              </h2>
+              <p className="max-w-sm text-sm leading-relaxed text-[var(--color-text-secondary)]">
+                {hi
+                  ? 'दस्तावेज़ स्कैनिंग, सहायक जानकारी निकालने और सत्यापित मरीज़ विवरण के माध्यम से नए मरीजों का पंजीकरण करें।'
+                  : 'Register new patients through document scanning, assisted information extraction and verified patient details.'}
+              </p>
+            </div>
+          </div>
           <button
             type="button"
             onClick={() => onSelect('new')}
-            className="inline-flex h-11 items-center gap-2 rounded-[7px] bg-[var(--color-accent)] px-6 text-sm font-semibold text-[var(--color-accent-fg)] transition-colors hover:bg-[var(--color-accent-strong)]"
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[var(--color-accent)] px-6 text-sm font-semibold text-[var(--color-accent-fg)] transition-colors hover:bg-[var(--color-accent-strong)]"
           >
-            <span>{hi ? 'नया पंजीकरण' : 'New Registration'}</span>
+            <span className="whitespace-nowrap">{hi ? 'पंजीकरण शुरू करें' : 'Start Registration'}</span>
             <ArrowRightIcon size={15} />
           </button>
+        </article>
+
+        {/* Card 2: Existing Patient Search */}
+        <article className="group flex h-full flex-col justify-between gap-5 rounded-[16px] border border-[var(--color-border)] bg-[var(--color-panel)] p-6 shadow-[var(--shadow-soft)] transition-all hover:border-[var(--color-accent-border)] hover:shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:p-7">
+          <div className="flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent)] transition-colors group-hover:bg-[var(--color-accent)] group-hover:text-[var(--color-accent-fg)]">
+              <SearchIcon size={24} />
+            </span>
+            <div className="space-y-1.5">
+              <h2 className="text-[19px] font-semibold tracking-[-0.015em] text-[var(--color-text)]">
+                {hi ? 'मौजूदा मरीज खोजें' : 'Existing Patient Search'}
+              </h2>
+              <p className="max-w-sm text-sm leading-relaxed text-[var(--color-text-secondary)]">
+                {hi
+                  ? 'पूर्ण क्षेत्रीय पहचानकर्ता (जैसे GAN-1590) और पंजीकरण जानकारी का उपयोग करके मौजूदा मरीज़ रिकॉर्ड खोजें।'
+                  : 'Find existing patient records using patient identifiers and available registration information.'}
+              </p>
+            </div>
+          </div>
           <button
             type="button"
-            onClick={() => (isSpeaking ? onStopSpeak?.() : onSpeak?.())}
-            className="inline-flex h-11 items-center gap-2 rounded-[7px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] px-4 text-sm font-medium text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface)]"
+            onClick={() => onSelect('existing')}
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[var(--color-accent)] px-6 text-sm font-semibold text-[var(--color-accent-fg)] transition-colors hover:bg-[var(--color-accent-strong)]"
           >
-            {isSpeaking ? <StopIcon size={14} /> : <VolumeIcon size={15} />}
-            <span>{isSpeaking ? (hi ? 'बंद करें' : 'Stop') : (hi ? 'सुनें' : 'Listen')}</span>
+            <span className="whitespace-nowrap">{hi ? 'मरीज खोजें' : 'Search Patient'}</span>
+            <ArrowRightIcon size={15} />
           </button>
-        </div>
-      </div>
-
-      <section
-        aria-label="Kiosk services"
-        className="grid w-full max-w-4xl grid-cols-1 gap-3 sm:grid-cols-3"
-      >
-        {services.map((service) => {
-          const Icon = service.icon
-          return (
-            <button
-              key={service.id}
-              type="button"
-              onClick={() => onSelect(service.id)}
-              className={`group flex flex-col items-start gap-4 rounded-[12px] border p-5 text-left transition-colors ${
-                service.featured
-                  ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] hover:brightness-[0.98]'
-                  : 'border-[var(--color-border)] bg-[var(--color-panel)] hover:border-[var(--color-accent)] hover:bg-[var(--color-surface)]'
-              }`}
-            >
-              <div className="flex w-full items-center justify-between">
-                <span
-                  className={`flex h-10 w-10 items-center justify-center rounded-[9px] border ${
-                    service.featured
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-accent-fg)]'
-                      : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)]'
-                  }`}
-                >
-                  <Icon size={18} />
-                </span>
-                <span className="font-mono-num text-[11px] font-semibold text-[var(--color-muted)]">
-                  {service.code}
-                </span>
-              </div>
-
-              <div className="flex w-full items-center justify-between gap-2">
-                <span className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--color-text)]">
-                  {service.title}
-                </span>
-                <ArrowRightIcon
-                  size={15}
-                  className={`shrink-0 transition-transform group-hover:translate-x-0.5 ${
-                    service.featured ? 'text-[var(--color-accent)]' : 'text-[var(--color-muted)]'
-                  }`}
-                />
-              </div>
-            </button>
-          )
-        })}
+        </article>
       </section>
     </div>
   )

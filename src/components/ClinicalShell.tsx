@@ -17,7 +17,9 @@ type SpeechRecognitionLike = {
 }
 
 interface PatientRecord {
-  patient_id: string; name: string; age: number; gender: 'male' | 'female' | 'other'; mobile: string; village: string; dob?: string | null; aadhaar_last4?: string | null; abha_id?: string | null; abha_address?: string | null
+  patient_id: string; name: string; age: number; gender: 'male' | 'female' | 'other'; mobile: string; village: string; dob?: string | null
+  aadhaar_last4?: string | null; aadhaar_number?: string | null; abha_id?: string | null; abha_address?: string | null
+  ayushman_id?: string | null; emr_identifier?: string | null
 }
 
 declare global {
@@ -27,8 +29,13 @@ declare global {
   }
 }
 
-export function ClinicalShell() {
-  const [activeScreen, setActiveScreen] = useState<'home' | 'new' | 'existing' | 'chat'>('home')
+export function ClinicalShell({ initialScreen = 'home', onScreenChange }: { initialScreen?: 'home' | 'new' | 'existing' | 'chat'; onScreenChange?: (s: 'home' | 'new' | 'existing' | 'chat') => void }) {
+  const [activeScreen, setActiveScreenState] = useState<'home' | 'new' | 'existing' | 'chat'>(initialScreen)
+  const setActiveScreen = (s: 'home' | 'new' | 'existing' | 'chat') => {
+    setActiveScreenState(s)
+    onScreenChange?.(s)
+  }
+  const [lookupMode, setLookupMode] = useState<'aadhaar' | 'mobile'>('aadhaar')
   const [patientQuery, setPatientQuery] = useState('')
   const [lookupMessage, setLookupMessage] = useState('')
   const [patientRecord, setPatientRecord] = useState<PatientRecord | null>(null)
@@ -100,15 +107,30 @@ export function ClinicalShell() {
   const clearPatientLookup = () => { setPatientQuery(''); setLookupMessage(''); setPatientRecord(null) }
 
   const handlePatientLookup = async () => {
-    if (!/^[6-9]\d{9}$/.test(patientQuery)) {
-      setLookupMessage(hi ? 'कृपया 6–9 से शुरू होने वाला 10 अंकों का वैध मोबाइल नंबर दर्ज करें।' : 'Please enter a valid 10-digit mobile number starting with 6–9.')
+    const byAadhaar = lookupMode === 'aadhaar'
+    if (byAadhaar ? !/^\d{12}$/.test(patientQuery) : !/^[6-9]\d{9}$/.test(patientQuery)) {
+      setLookupMessage(
+        byAadhaar
+          ? (hi ? 'कृपया 12 अंकों का वैध आधार नंबर दर्ज करें।' : 'Please enter a valid 12-digit Aadhaar number.')
+          : (hi ? 'कृपया 6–9 से शुरू होने वाला 10 अंकों का वैध मोबाइल नंबर दर्ज करें।' : 'Please enter a valid 10-digit mobile number starting with 6–9.'),
+      )
       setPatientRecord(null)
       return
     }
     setIsSearching(true); setLookupMessage(''); setPatientRecord(null)
     try {
-      const response = await fetch(`/api/patients/lookup?mobile=${encodeURIComponent(patientQuery)}`)
-      if (response.status === 404) { setLookupMessage(hi ? 'इस मोबाइल नंबर से कोई पंजीकरण नहीं मिला।' : 'No patient registration was found for this mobile number.'); return }
+      const url = byAadhaar
+        ? `/api/patients/lookup-aadhaar?aadhaar_number=${encodeURIComponent(patientQuery)}`
+        : `/api/patients/lookup?mobile=${encodeURIComponent(patientQuery)}`
+      const response = await fetch(url)
+      if (response.status === 404) {
+        setLookupMessage(
+          byAadhaar
+            ? (hi ? 'इस आधार नंबर से कोई पंजीकरण नहीं मिला।' : 'No patient registration was found for this Aadhaar number.')
+            : (hi ? 'इस मोबाइल नंबर से कोई पंजीकरण नहीं मिला।' : 'No patient registration was found for this mobile number.'),
+        )
+        return
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       setPatientRecord((await response.json()) as PatientRecord)
     } catch {
@@ -135,7 +157,18 @@ export function ClinicalShell() {
   }
 
   if (activeScreen === 'new') {
-    return <NewPatient onBack={() => setActiveScreen('home')} onSubmit={() => setActiveScreen('home')} />
+    return (
+      <NewPatient
+        onBack={() => setActiveScreen('home')}
+        onSubmit={() => setActiveScreen('home')}
+        onFoundExisting={(found) => {
+          setPatientRecord(found as unknown as PatientRecord)
+          setLookupMessage('')
+          setPatientQuery('')
+          setActiveScreen('existing')
+        }}
+      />
+    )
   }
 
   if (activeScreen === 'existing') {
@@ -156,15 +189,44 @@ export function ClinicalShell() {
           <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-5">
             <p className="font-mono-num text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--color-muted)]">{hi ? 'मरीज खोज' : 'Patient Lookup'}</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-[-0.02em] text-[var(--color-text)]">{hi ? 'अपना स्वास्थ्य रिकॉर्ड खोजें' : 'Find Your Health Record'}</h1>
-            <p className="mt-1 text-sm text-[var(--color-text-secondary)]">{hi ? 'पंजीकरण के समय दर्ज किया गया 10 अंकों का मोबाइल नंबर लिखें।' : 'Enter the 10-digit mobile number used during registration.'}</p>
+            <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+              {lookupMode === 'aadhaar'
+                ? (hi ? 'पंजीकरण के समय दर्ज किया गया 12 अंकों का आधार नंबर लिखें — यह सबसे विश्वसनीय तरीका है, भले ही आपका मोबाइल नंबर बदल गया हो।' : "Enter the 12-digit Aadhaar number used during registration — this works even if your mobile number has changed.")
+                : (hi ? 'पंजीकरण के समय दर्ज किया गया 10 अंकों का मोबाइल नंबर लिखें।' : 'Enter the 10-digit mobile number used during registration.')}
+            </p>
           </div>
           <div className="space-y-5 p-6">
+            <div className="inline-flex rounded-[7px] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-0.5 text-xs font-medium">
+              {(['aadhaar', 'mobile'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => { setLookupMode(mode); setPatientQuery(''); setLookupMessage(''); setPatientRecord(null) }}
+                  className={`rounded-[6px] px-3.5 py-1.5 transition-colors ${lookupMode === mode ? 'bg-[var(--color-accent)] text-[var(--color-accent-fg)]' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text)]'}`}
+                >
+                  {mode === 'aadhaar' ? (hi ? 'आधार नंबर' : 'Aadhaar Number') : (hi ? 'मोबाइल नंबर' : 'Mobile Number')}
+                </button>
+              ))}
+            </div>
             <div>
-              <label htmlFor="existing-patient-mobile" className="mb-1.5 block text-[13px] font-medium text-[var(--color-text)]">{hi ? 'पंजीकृत मोबाइल नंबर' : 'Registered Mobile Number'}</label>
+              <label htmlFor="existing-patient-query" className="mb-1.5 block text-[13px] font-medium text-[var(--color-text)]">
+                {lookupMode === 'aadhaar' ? (hi ? 'पंजीकृत आधार नंबर' : 'Registered Aadhaar Number') : (hi ? 'पंजीकृत मोबाइल नंबर' : 'Registered Mobile Number')}
+              </label>
               <div className="flex gap-2.5">
                 <div className="relative flex-1">
                   <SearchIcon size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-muted)]" />
-                  <input id="existing-patient-mobile" type="tel" inputMode="numeric" autoComplete="off" maxLength={10} value={patientQuery} onChange={(e) => { setPatientQuery(e.target.value.replace(/\D/g, '').slice(0, 10)); setLookupMessage(''); setPatientRecord(null) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handlePatientLookup() } }} placeholder={hi ? '10 अंकों का मोबाइल नंबर' : 'Enter 10-digit mobile number'} className="font-mono-num h-11 w-full rounded-[7px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] pl-9 pr-3.5 text-sm text-[var(--color-text)] placeholder:text-[var(--color-muted)] focus:border-[var(--color-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/20" />
+                  <input
+                    id="existing-patient-query"
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={lookupMode === 'aadhaar' ? 12 : 10}
+                    value={patientQuery}
+                    onChange={(e) => { setPatientQuery(e.target.value.replace(/\D/g, '').slice(0, lookupMode === 'aadhaar' ? 12 : 10)); setLookupMessage(''); setPatientRecord(null) }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handlePatientLookup() } }}
+                    placeholder={lookupMode === 'aadhaar' ? (hi ? '12 अंकों का आधार नंबर' : 'Enter 12-digit Aadhaar number') : (hi ? '10 अंकों का मोबाइल नंबर' : 'Enter 10-digit mobile number')}
+                    className="font-mono-num h-11 w-full rounded-[7px] border border-[var(--color-border-strong)] bg-[var(--color-panel)] pl-9 pr-3.5 text-sm text-[var(--color-text)] placeholder:text-[var(--color-muted)] focus:border-[var(--color-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/20"
+                  />
                 </div>
                 <button type="button" onClick={() => void handlePatientLookup()} disabled={isSearching} className="inline-flex h-11 items-center rounded-[7px] bg-[var(--color-accent)] px-5 text-sm font-semibold text-[var(--color-accent-fg)] hover:bg-[var(--color-accent-strong)] disabled:opacity-60">
                   {isSearching ? (hi ? 'खोज रहे हैं…' : 'Searching…') : (hi ? 'खोजें' : 'Search Record')}
@@ -188,7 +250,7 @@ export function ClinicalShell() {
                   />
                 </div>
               )}
-              <p className="font-mono-num mt-1.5 text-[11px] text-[var(--color-muted)]">{patientQuery.length}/10 {hi ? 'अंक' : 'digits'}{voiceStatus ? ` · ${voiceStatus}` : ''}</p>
+              <p className="font-mono-num mt-1.5 text-[11px] text-[var(--color-muted)]">{patientQuery.length}/{lookupMode === 'aadhaar' ? 12 : 10} {hi ? 'अंक' : 'digits'}{voiceStatus ? ` · ${voiceStatus}` : ''}</p>
             </div>
             {lookupMessage && (
               <div role="alert" className="flex items-start gap-2.5 rounded-[8px] border border-[var(--color-err-border)] bg-[var(--color-err-bg)] px-4 py-3 text-sm text-[var(--color-err)]">

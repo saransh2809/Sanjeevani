@@ -1,10 +1,21 @@
 import { useState } from 'react'
 
+type LabResult = {
+  id: string
+  testName: string
+  value: string
+  unit: string
+  flag: string
+  referenceRange: string
+  sourceMachine: string
+}
+
 type Visit = {
   id: string
   date: string
   status: string
   description: string
+  labResults: LabResult[]
 }
 
 export function PatientVisitHistory() {
@@ -47,22 +58,39 @@ export function PatientVisitHistory() {
             : []
 
       const formatted: Visit[] = records.map(
-        (record: Record<string, unknown>, index: number) => ({
-          id: String(record.id ?? record.visit_id ?? index + 1),
-          date: String(
-            record.visit_date ??
-            record.date ??
-            record.created_at ??
-            'Date unavailable'
-          ),
-          status: String(record.status ?? 'Recorded'),
-          description: String(
-            record.visit_type ??
-            record.reason ??
-            record.description ??
-            'Healthcare visit recorded'
-          ),
-        })
+        (record: Record<string, unknown>, index: number) => {
+          const rawLabResults = Array.isArray(record.lab_results)
+            ? record.lab_results
+            : []
+
+          return {
+            id: String(record.id ?? record.visit_id ?? index + 1),
+            date: String(
+              record.visit_date ??
+              record.date ??
+              record.created_at ??
+              'Date unavailable'
+            ),
+            status: String(record.status ?? 'Recorded'),
+            description: String(
+              record.visit_type ??
+              record.reason ??
+              record.description ??
+              'Healthcare visit recorded'
+            ),
+            labResults: rawLabResults.map(
+              (lab: Record<string, unknown>, labIndex: number) => ({
+                id: String(lab.result_id ?? labIndex),
+                testName: String(lab.test_name ?? 'Test'),
+                value: String(lab.value ?? ''),
+                unit: String(lab.unit ?? ''),
+                flag: String(lab.flag ?? ''),
+                referenceRange: String(lab.reference_range ?? ''),
+                sourceMachine: String(lab.source_machine ?? ''),
+              })
+            ),
+          }
+        }
       )
 
       setVisits(formatted)
@@ -156,6 +184,42 @@ export function PatientVisitHistory() {
                     </p>
 
                     <time>{visit.date}</time>
+
+                    {visit.labResults.length > 0 && (
+                      <div className="kc-visit-lab-results">
+                        <strong>Lab results (auto-filled)</strong>
+
+                        <ul>
+                          {visit.labResults.map((lab) => (
+                            <li
+                              key={lab.id}
+                              className={lab.flag ? 'kc-lab-flagged' : ''}
+                            >
+                              <span className="kc-lab-name">
+                                {lab.testName}
+                              </span>
+
+                              <span className="kc-lab-value">
+                                {lab.value} {lab.unit}
+                                {lab.flag && <em>{lab.flag}</em>}
+                              </span>
+
+                              {lab.referenceRange && (
+                                <span className="kc-lab-range">
+                                  Ref: {lab.referenceRange}
+                                </span>
+                              )}
+
+                              {lab.sourceMachine && (
+                                <span className="kc-lab-source">
+                                  {lab.sourceMachine}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                 </article>
               ))}

@@ -41,13 +41,15 @@ def test_register_patient_accepts_lowercase_gender_and_auto_enqueues(client: Tes
     )
     assert res.status_code == 200
     pid = res.json()["patient_id"]
+    assert pid.startswith("K-GAN-")
 
-    # Duplicate mobile returns 409
+    # Mobile is no longer unique: family members sharing one phone can both register.
     dup = client.post(
         "/api/patients",
         json={"name": "Dup", "age": 32, "gender": gender, "mobile": mobile, "village": "Ganiyari"},
     )
-    assert dup.status_code == 409
+    assert dup.status_code == 200
+    assert dup.json()["patient_id"] != pid
 
     # SQLite trigger auto-enqueued the patient
     q = client.get("/api/emr/queue").json()["records"]
@@ -244,6 +246,79 @@ def test_patient_stores_abha_and_rejects_full_aadhaar(client: TestClient):
     assert rec["payload"]["abha_id"] == "91-2345-6789-0123"
     assert rec["payload"]["aadhaar_last4"] == "9012"
     assert rec["mapped_payload"]["patient"]["aadhaar_masked"] == "XXXX-XXXX-9012"
+
+
+def test_aadhaar_xml_qr_exposes_full_number_but_secure_qr_does_not():
+    from backend.aadhaar_qr import decode_qr_payload
+
+    xml_qr = (
+        '<PrintLetterBarcodeData uid="234567890124" name="Ramesh Verma" '
+        'gender="M" dob="15/08/1990" vtc="Ganiyari" dist="Bilaspur" state="Chhattisgarh"/>'
+    )
+    parsed = decode_qr_payload(xml_qr)
+    assert parsed["document_type"] == "aadhaar_xml_qr"
+    assert parsed["extracted_fields"]["aadhaar_number"] == "234567890124"
+    assert parsed["extracted_fields"]["aadhaar_last4"] == "0124"
+
+    # A checksum-invalid uid must never be surfaced as a full number.
+    bad_xml_qr = xml_qr.replace("234567890124", "234567890123")
+    parsed_bad = decode_qr_payload(bad_xml_qr)
+    assert parsed_bad["extracted_fields"]["aadhaar_number"] == ""
+
+    abha_qr = '{"name": "Priya Sahu", "hidn": "91234567890123", "gender": "F"}'
+    parsed_abha = decode_qr_payload(abha_qr)
+    assert parsed_abha["extracted_fields"]["aadhaar_number"] == ""
+
+
+def test_aadhaar_number_is_the_unique_patient_identifier(client: TestClient):
+    valid_aadhaar = "234567890124"
+
+    first = client.post(
+        "/api/patients",
+        json={
+            "name": "Ramesh Verma", "age": 45, "gender": "male",
+            "mobile": "9123456780", "village": "Ganiyari",
+            "aadhaar_number": valid_aadhaar,
+        },
+    )
+    assert first.status_code == 200
+    body = first.json()
+    assert body["aadhaar_number"] is None  # plaintext Aadhaar must never be returned
+    assert body["aadhaar_last4"] == "0124"
+
+    # Same Aadhaar again (even with different mobile/name) is rejected with
+    # the existing patient's record attached, not just a bare error string.
+    dup = client.post(
+        "/api/patients",
+        json={
+            "name": "Ramesh V.", "age": 45, "gender": "male",
+            "mobile": "9123456781", "village": "Ganiyari",
+            "aadhaar_number": valid_aadhaar,
+        },
+    )
+    assert dup.status_code == 409
+    detail = dup.json()["detail"]
+    assert detail["error"] == "duplicate_aadhaar"
+    assert detail["patient"]["patient_id"] == body["patient_id"]
+    assert detail["patient"]["name"] == "Ramesh Verma"
+
+    # A checksum-invalid 12-digit number is rejected outright (422).
+    bad_checksum = client.post(
+        "/api/patients",
+        json={
+            "name": "Typo Test", "age": 30, "gender": "male",
+            "mobile": "9123456782", "village": "Ganiyari",
+            "aadhaar_number": "111111111111",
+        },
+    )
+    assert bad_checksum.status_code == 422
+
+    # Lookup by Aadhaar finds the registered patient.
+    found = client.get("/api/patients/lookup-aadhaar", params={"aadhaar_number": valid_aadhaar})
+    assert found.status_code == 200 and found.json()["patient_id"] == body["patient_id"]
+
+    missing = client.get("/api/patients/lookup-aadhaar", params={"aadhaar_number": "987654321096"})
+    assert missing.status_code == 404
 
 
 def test_ocr_status_and_reject_non_image(client: TestClient):

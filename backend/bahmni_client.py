@@ -487,6 +487,34 @@ class BahmniClient:
             },
         )
 
+    def generate_identifier(self, prefix: str) -> str:
+        """
+        Ask Bahmni's own ID generator for a new identifier matching the
+        given prefix (e.g. "GAN" for Ganiyari), instead of inventing one
+        locally — this is what keeps kiosk-registered patients in the same
+        numbering sequence as patients registered directly at Ganiyari, and
+        out of any other branch's sequence.
+
+        Calls the same endpoint Bahmni's own registration UI uses
+        (`bahmnicore/generateIdentifier?prefix=<PREFIX>`). Verify this path
+        against the actual Ganiyari Bahmni server before relying on it.
+        """
+        if not isinstance(prefix, str) or not prefix.strip():
+            raise ValueError("Identifier prefix is required.")
+
+        result = self._request(
+            "GET",
+            "bahmnicore/generateIdentifier",
+            params={"prefix": prefix.strip()},
+        )
+
+        if not isinstance(result, dict) or not result.get("identifier"):
+            raise BahmniConnectionError(
+                "Bahmni did not return a generated identifier."
+            )
+
+        return str(result["identifier"]).strip()
+
     def create_visit(self, visit_payload: dict) -> Any:
         """Create a visit using an OpenMRS REST v1 payload."""
         if not isinstance(visit_payload, dict) or not visit_payload:

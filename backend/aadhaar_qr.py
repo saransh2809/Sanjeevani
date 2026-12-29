@@ -1,8 +1,14 @@
 """Pure-Python decoder for UIDAI Aadhaar Secure QR (v1/v2/v3), XML QR, and ABHA JSON QR.
 
 Privacy guarantee:
-- Full 12-digit Aadhaar numbers are NEVER returned or logged.
-- Only the last 4 digits (`aadhaar_last4`) and masked form (`XXXX-XXXX-1234`) are emitted.
+- The UIDAI Secure QR format never embeds the full Aadhaar number at all
+  (only a reference ID containing the last 4 digits), so this decoder can
+  never expose more than that from it.
+- The older Aadhaar XML QR (<PrintLetterBarcodeData uid="...">) does embed
+  the full number. Since Aadhaar is now the patient's unique identifier,
+  a checksum-valid `uid` there is returned as `aadhaar_number` so the
+  registration flow can match it against existing patients; `aadhaar_last4`
+  and `masked_aadhaar` are still emitted for on-screen display.
 """
 
 from __future__ import annotations
@@ -17,6 +23,28 @@ from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
 from backend.transliterate import transliterate_name_to_hindi
+
+
+_VERHOEFF_D = [
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+    [2, 3, 4, 0, 1, 7, 8, 9, 5, 6], [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+    [4, 0, 1, 2, 3, 9, 5, 6, 7, 8], [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+    [6, 5, 9, 8, 7, 1, 0, 4, 3, 2], [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+    [8, 7, 6, 5, 9, 3, 2, 1, 0, 4], [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+]
+_VERHOEFF_P = [
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+    [5, 8, 0, 3, 7, 9, 6, 1, 4, 2], [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+    [9, 4, 5, 3, 1, 2, 6, 8, 7, 0], [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+    [2, 7, 9, 3, 8, 0, 6, 4, 1, 5], [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+]
+
+
+def _verhoeff_valid(number: str) -> bool:
+    checksum = 0
+    for i, digit in enumerate(reversed(number)):
+        checksum = _VERHOEFF_D[checksum][_VERHOEFF_P[i % 8][int(digit)]]
+    return checksum == 0
 
 
 def _compute_age_parts(dob_iso: str) -> Tuple[Optional[int], Optional[int], Optional[int]]:
@@ -191,6 +219,7 @@ def _decode_uidai_secure_qr(numeric_str: str) -> Dict[str, Any]:
             "state": state,
             "mobile": "",
             "aadhaar_last4": last4,
+            "aadhaar_number": "",
             "masked_aadhaar": f"XXXX-XXXX-{last4}" if last4 else "",
             "abha_id": "",
             "abha_address": "",
@@ -259,6 +288,7 @@ def decode_qr_payload(raw_text: str) -> Dict[str, Any]:
                         "state": str(obj.get("state") or "").strip(),
                         "mobile": mobile,
                         "aadhaar_last4": "",
+                        "aadhaar_number": "",
                         "masked_aadhaar": "",
                         "abha_id": _format_abha(hidn) if len(hidn) >= 14 else "",
                         "abha_address": str(obj.get("hid") or obj.get("phrAddress") or obj.get("abhaAddress") or "").strip(),
@@ -273,6 +303,7 @@ def decode_qr_payload(raw_text: str) -> Dict[str, Any]:
         attrs = _parse_xml_attrs(raw)
         uid = re.sub(r"\D", "", attrs.get("uid", ""))
         last4 = uid[-4:] if len(uid) >= 4 else ""
+        full_aadhaar_number = uid if len(uid) == 12 and _verhoeff_valid(uid) else ""
         dob_raw = attrs.get("dob") or attrs.get("yob") or ""
         dob_iso, age, age_months, age_days, dob_est = _normalize_dob(dob_raw)
         house_street = ", ".join(
@@ -318,6 +349,7 @@ def decode_qr_payload(raw_text: str) -> Dict[str, Any]:
                 "state": attrs.get("state", ""),
                 "mobile": mobile,
                 "aadhaar_last4": last4,
+                "aadhaar_number": full_aadhaar_number,
                 "masked_aadhaar": f"XXXX-XXXX-{last4}" if last4 else "",
                 "abha_id": "",
                 "abha_address": "",
@@ -351,6 +383,7 @@ def decode_qr_payload(raw_text: str) -> Dict[str, Any]:
             "state": "",
             "mobile": "",
             "aadhaar_last4": last4,
+            "aadhaar_number": "",
             "masked_aadhaar": f"XXXX-XXXX-{last4}" if last4 else "",
             "abha_id": f"{abha_match.group(1)}-{abha_match.group(2)}-{abha_match.group(3)}-{abha_match.group(4)}" if abha_match else "",
             "abha_address": addr_match.group(1).lower() if addr_match else "",

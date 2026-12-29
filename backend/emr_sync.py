@@ -1,7 +1,7 @@
 import json as json_lib
 import sqlite3
 from pathlib import Path
-from datetime import datetime as DateTime, timezone as UTC
+from datetime import datetime as DateTime, timedelta as TimeDelta, timezone as UTC
 from uuid import uuid4 as generate_uuid
 from typing import Any, Dict, List, Optional
 
@@ -49,6 +49,12 @@ def initialize_sync_queue() -> None:
             connection.execute("""
                 ALTER TABLE emr_sync_queue
                 ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0
+            """)
+
+        if "next_retry_at" not in columns:
+            connection.execute("""
+                ALTER TABLE emr_sync_queue
+                ADD COLUMN next_retry_at TEXT
             """)
 
         connection.execute("""
@@ -430,9 +436,10 @@ def update_sync_status(
 ) -> Dict[str, Any]:
 
     allowed_transitions = {
-        "pending": {"processing"},
-        "processing": {"failed", "synced"},
-        "failed": {"pending"},
+        "pending": {"processing", "requires_review"},
+        "processing": {"failed", "synced", "requires_review"},
+        "failed": {"pending", "requires_review"},
+        "requires_review": {"pending"},
     }
 
     if new_status not in allowed_transitions.get(expected_status, set()):
@@ -469,8 +476,12 @@ def update_sync_status(
 
         retry_count = record["retry_count"]
 
+        next_retry_at: Optional[str] = None
         if expected_status == "failed" and new_status == "pending":
             retry_count += 1
+        if new_status == "failed":
+            delay_seconds = min(3600, 30 * (2 ** min(retry_count, 7)))
+            next_retry_at = (DateTime.now(UTC.utc) + TimeDelta(seconds=delay_seconds)).isoformat()
 
         connection.execute(
             """
@@ -478,7 +489,8 @@ def update_sync_status(
             SET status = ?,
                 error_message = ?,
                 updated_at = ?,
-                retry_count = ?
+                retry_count = ?,
+                next_retry_at = ?
             WHERE queue_id = ?
               AND status = ?
             """,
@@ -487,6 +499,7 @@ def update_sync_status(
                 error_message,
                 now,
                 retry_count,
+                next_retry_at,
                 queue_id,
                 expected_status,
             ),
@@ -495,7 +508,9 @@ def update_sync_status(
         action = {
             "processing": "processing_started",
             "failed": "processing_failed",
-            "pending": "retry_requested",
+            "pending": "review_resolved" if expected_status == "requires_review" else "retry_requested",
+            "requires_review": "flagged_for_review",
+            "synced": "sync_confirmed",
         }[new_status]
 
         connection.execute(
@@ -542,3 +557,48 @@ def update_sync_status(
 
 
 initialize_sync_queue()
+
+def delete_sync_record(queue_id: str) -> Dict[str, Any]:
+    """Delete a non-synced record from emr_sync_queue (audit history cascades)."""
+    connection = get_connection()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            """
+            SELECT queue_id, entity_type, entity_id, status
+            FROM emr_sync_queue
+            WHERE queue_id = ?
+            """,
+            (queue_id,),
+        ).fetchone()
+        if row is None:
+            raise ValueError("Queue record not found.")
+        if row["status"] == "synced":
+            raise ValueError("Synced records cannot be deleted.")
+
+        connection.execute(
+            "DELETE FROM emr_sync_audit WHERE queue_id = ?",
+            (queue_id,),
+        )
+        connection.execute(
+            "DELETE FROM emr_sync_queue WHERE queue_id = ?",
+            (queue_id,),
+        )
+        connection.commit()
+        return {
+            "success": True,
+            "queue_id": row["queue_id"],
+            "entity_type": row["entity_type"],
+            "entity_id": row["entity_id"],
+            "previous_status": row["status"],
+            "message": "Queue record deleted.",
+        }
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def compute_backoff_seconds(retry_count: int) -> int:
+    return min(3600, 30 * (2 ** min(max(retry_count, 0), 7)))

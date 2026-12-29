@@ -54,7 +54,7 @@
 .kc-integration-alert {
   padding: 14px 18px;
   margin-bottom: 20px;
-  border: 1px solid #d69a43;
+  border: 1px solid var(--color-warn);
   border-radius: 12px;
   background: var(--color-surface);
   color: var(--color-text);
@@ -95,8 +95,8 @@
   font-size: 21px;
 }
 
-.kc-status-good { color: #269b70; }
-.kc-status-bad { color: #d65b5b; }
+.kc-status-good { color: var(--color-ok); }
+.kc-status-bad { color: var(--color-err); }
 .kc-status-neutral { color: var(--color-muted); }
 
 .kc-integration-section-title {

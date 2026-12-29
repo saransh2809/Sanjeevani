@@ -1,0 +1,17 @@
+﻿[build]
+  command = "npm run build"
+  publish = "dist"
+
+# Optional: uncomment and replace BACKEND_URL once your FastAPI backend is deployed
+# (e.g., on Render/Railway or a campus HTTPS server) so /api/* calls proxy properly.
+# [[redirects]]
+#   from = "/api/*"
+#   to = "https://BACKEND_URL/api/:splat"
+#   status = 200
+#   force = true
+
+# SPA fallback so client routes always load index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

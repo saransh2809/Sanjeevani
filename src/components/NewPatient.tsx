@@ -10,6 +10,22 @@ type IdSource = 'manual' | 'ocr_aadhaar' | 'ocr_abha' | 'qr_scan'
 interface NewPatientProps {
   onBack: () => void
   onSubmit: (patient: Record<string, unknown>) => void
+  onFoundExisting?: (patient: ExistingPatient) => void
+}
+
+interface MatchCandidate {
+  patient_id: string
+  emr_identifier?: string | null
+  originating_centre?: string | null
+  name: string
+  dob?: string | null
+  age: number
+  gender: GenderValue
+  village: string
+  mobile: string
+  score: number
+  confidence_level: string
+  reasons: string[]
 }
 
 interface PatientData {
@@ -45,6 +61,7 @@ interface PatientData {
   smart_card_holder: string
   ayushman_id: string
   aadhaar_last4: string
+  aadhaar_number: string
   id_source: IdSource
 }
 
@@ -56,7 +73,44 @@ const INITIAL_FORM: PatientData = {
   email: '', caste: '', caste_same_as_last: false, patient_class: '', telephone: '',
   blood_group: '', education: '', occupation: '', mobile: '', secondary_contact: '',
   father_husband_name: '', secondary_identifier: '', smart_card_holder: '',
-  ayushman_id: '', aadhaar_last4: '', id_source: 'manual',
+  ayushman_id: '', aadhaar_last4: '', aadhaar_number: '', id_source: 'manual',
+}
+
+interface ExistingPatient {
+  patient_id: string
+  name: string
+  age: number
+  gender: GenderValue
+  mobile: string
+  village: string
+  abha_id?: string | null
+  aadhaar_last4?: string | null
+}
+
+// Verhoeff checksum, as used by UIDAI for Aadhaar numbers — client-side check
+// so a typo is caught before the round trip, not instead of the server check.
+const VERHOEFF_D = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+  [2, 3, 4, 0, 1, 7, 8, 9, 5, 6], [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+  [4, 0, 1, 2, 3, 9, 5, 6, 7, 8], [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+  [6, 5, 9, 8, 7, 1, 0, 4, 3, 2], [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+  [8, 7, 6, 5, 9, 3, 2, 1, 0, 4], [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+]
+const VERHOEFF_P = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+  [5, 8, 0, 3, 7, 9, 6, 1, 4, 2], [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+  [9, 4, 5, 3, 1, 2, 6, 8, 7, 0], [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+  [2, 7, 9, 3, 8, 0, 6, 4, 1, 5], [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+]
+
+function isValidAadhaarNumber(digits: string): boolean {
+  if (!/^\d{12}$/.test(digits)) return false
+  let checksum = 0
+  const reversed = digits.split('').reverse()
+  for (let i = 0; i < reversed.length; i++) {
+    checksum = VERHOEFF_D[checksum][VERHOEFF_P[i % 8][Number(reversed[i])]]
+  }
+  return checksum === 0
 }
 
 function formatAbhaId(raw: string): string {
@@ -109,7 +163,7 @@ const labelClass = 'mb-1 block text-xs font-medium text-[var(--color-text-second
 const sectionHeadingClass =
   'font-mono-num mb-3 border-b border-[var(--color-border)] pb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--color-accent)]'
 
-export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
+export function NewPatient({ onBack, onSubmit, onFoundExisting }: NewPatientProps) {
   const { language } = useLanguage()
   const hi = language === 'hi'
 
@@ -119,7 +173,20 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
   const [success, setSuccess] = useState(false)
   const [patientId, setPatientId] = useState('')
 
+  const [existingPatient, setExistingPatient] = useState<ExistingPatient | null>(null)
+  const [possibleMatches, setPossibleMatches] = useState<MatchCandidate[]>([])
+  const [ocrSnapshot, setOcrSnapshot] = useState<Record<string, string> | null>(null)
+  const [ocrFieldConf, setOcrFieldConf] = useState<Record<string, number> | null>(null)
+  const [staffConfirmed, setStaffConfirmed] = useState(true)
+
   const fullName = `${form.first_name.trim()} ${form.last_name.trim()}`.trim()
+
+  const checkAadhaarNumber = async (digits: string): Promise<ExistingPatient | null> => {
+    const res = await fetch(`/api/patients/lookup-aadhaar?aadhaar_number=${encodeURIComponent(digits)}`)
+    if (res.status === 404) return null
+    if (!res.ok) throw new Error('lookup_failed')
+    return (await res.json()) as ExistingPatient
+  }
 
   const speak = (text: string) => {
     if (!('speechSynthesis' in window)) return
@@ -167,11 +234,67 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
       father_husband_name: f.father_husband_name || prev.father_husband_name,
       state: f.state || prev.state,
       aadhaar_last4: f.aadhaar_last4 || prev.aadhaar_last4,
+      aadhaar_number: f.aadhaar_number || prev.aadhaar_number,
       abha_id: f.abha_id ? formatAbhaId(f.abha_id) : prev.abha_id,
       abha_address: f.abha_address || prev.abha_address,
       id_source: result.id_source,
     }))
     setError('')
+
+    // Phase 3: capture OCR/QR snapshot & confidence, require explicit staff confirmation.
+    if (result.id_source !== 'manual') {
+      setOcrSnapshot({
+        name: f.name || '',
+        hindi_name: f.hindi_name || '',
+        dob: f.dob || '',
+        age: f.age || '',
+        gender: f.gender || '',
+        mobile: f.mobile || '',
+        village: f.village || '',
+        house_street: f.house_street || '',
+        gram_panchayat: f.gram_panchayat || '',
+        tehsil: f.tehsil || '',
+        district: f.district || '',
+        state: f.state || '',
+        father_husband_name: f.father_husband_name || '',
+        aadhaar_last4: f.aadhaar_last4 || '',
+        abha_id: f.abha_id || '',
+        abha_address: f.abha_address || '',
+      })
+      setOcrFieldConf(result.field_confidence ?? null)
+      setStaffConfirmed(false)
+    }
+
+    // A QR scan that carried the full Aadhaar number can tell right away
+    // whether this person is already registered, same as typing it in.
+    if (f.aadhaar_number && isValidAadhaarNumber(f.aadhaar_number)) {
+      setExistingPatient(null)
+      void checkAadhaarNumber(f.aadhaar_number).then((found) => {
+        if (found) setExistingPatient(found)
+      }).catch(() => {})
+    }
+
+    // Phase 2/3 integration: surface explainable possible duplicate matches for staff review.
+    if (f.name || f.dob || f.village) {
+      setPossibleMatches([])
+      void fetch('/api/patients/match', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: f.name || undefined,
+          dob: f.dob || undefined,
+          gender: f.gender || undefined,
+          village: f.village || undefined,
+          mobile: f.mobile || undefined,
+          limit: 5,
+        }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d && Array.isArray(d.matches)) setPossibleMatches(d.matches as MatchCandidate[])
+        })
+        .catch(() => {})
+    }
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -190,12 +313,24 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
       setError(hi ? 'कृपया 6–9 से शुरू होने वाला 10 अंकों का मोबाइल नंबर दर्ज करें।' : 'Please enter Primary Contact (10-digit mobile starting with 6–9).')
       return
     }
-    if (form.aadhaar_last4 && !/^\d{4}$/.test(form.aadhaar_last4)) {
+    if (form.aadhaar_number && !isValidAadhaarNumber(form.aadhaar_number)) {
+      setError(hi ? 'कृपया 12 अंकों का सही आधार नंबर दर्ज करें।' : 'Please enter a valid 12-digit Aadhaar number.')
+      return
+    }
+    if (!form.aadhaar_number && form.aadhaar_last4 && !/^\d{4}$/.test(form.aadhaar_last4)) {
       setError(hi ? 'आधार के केवल अंतिम 4 अंक दर्ज करें।' : 'Enter only the last 4 digits of Aadhaar.')
       return
     }
     if (form.abha_id && !/^\d{2}-\d{4}-\d{4}-\d{4}$/.test(form.abha_id)) {
       setError(hi ? 'ABHA नंबर 14 अंकों का होना चाहिए (XX-XXXX-XXXX-XXXX)।' : 'ABHA Number must be 14 digits (XX-XXXX-XXXX-XXXX).')
+      return
+    }
+    if (existingPatient) {
+      setError(hi ? 'यह आधार नंबर पहले से पंजीकृत है। ऊपर मौजूदा रिकॉर्ड देखें।' : 'This Aadhaar number is already registered. See the existing record above.')
+      return
+    }
+    if (form.id_source !== 'manual' && !staffConfirmed) {
+      setError(hi ? 'कृपया पहले स्कैन किए गए विवरणों की समीक्षा कर पुष्टि करें।' : 'Please review and confirm the scanned details before registering.')
       return
     }
 
@@ -234,7 +369,11 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
         smart_card_holder: form.smart_card_holder || null,
         ayushman_id: form.ayushman_id.trim() || null,
         aadhaar_last4: form.aadhaar_last4.trim() || null,
+        aadhaar_number: form.aadhaar_number.trim() || null,
         id_source: form.id_source,
+        staff_confirmed: form.id_source === 'manual' ? true : staffConfirmed,
+        ocr_snapshot: ocrSnapshot,
+        ocr_confidence: ocrFieldConf,
       }
 
       const response = await fetch('/api/patients', {
@@ -244,7 +383,12 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
       })
       const data: unknown = await response.json().catch(() => null)
       if (response.status === 409) {
-        setError(hi ? 'इस मोबाइल नंबर से पहले ही पंजीकरण हो चुका है।' : 'This mobile number is already registered.')
+        const detail = data && typeof data === 'object' ? (data as Record<string, unknown>).detail : null
+        const duplicate = detail && typeof detail === 'object' ? (detail as Record<string, unknown>).patient : null
+        if (duplicate && typeof duplicate === 'object') {
+          setExistingPatient(duplicate as unknown as ExistingPatient)
+        }
+        setError(hi ? 'इस आधार नंबर से पहले ही पंजीकरण हो चुका है — ऊपर मौजूदा रिकॉर्ड देखें।' : 'This Aadhaar number is already registered — see the existing record above.')
         return
       }
       if (!response.ok) {
@@ -326,6 +470,73 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
 
         <form onSubmit={handleSubmit} noValidate className="space-y-6 p-6">
           <OCRScannerCard isHindi={hi} onExtracted={handleOcrExtracted} />
+
+          {!existingPatient && possibleMatches.length > 0 && (
+            <div className="overflow-hidden rounded-[10px] border border-[var(--color-warn-border)] bg-[var(--color-warn-bg)]">
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--color-warn-border)] px-4 py-2.5">
+                <p className="flex items-center gap-2 text-xs font-semibold text-[var(--color-text)]">
+                  <AlertIcon size={14} className="text-[var(--color-warn)]" />
+                  {hi
+                    ? `${possibleMatches.length} संभावित मौजूदा रिकॉर्ड मिले — कृपया जांचें (ऑटो-मर्ज नहीं होगा)`
+                    : `${possibleMatches.length} possible existing patient record(s) found — please review (never auto-merged)`}
+                </p>
+                <button type="button" onClick={() => setPossibleMatches([])} className="text-[11px] font-medium text-[var(--color-muted)] hover:text-[var(--color-text)]">
+                  {hi ? 'अनदेखा करें' : 'Dismiss'}
+                </button>
+              </div>
+              <div className="divide-y divide-[var(--color-warn-border)]">
+                {possibleMatches.map((m) => (
+                  <div key={m.patient_id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
+                    <div>
+                      <p className="font-semibold text-[var(--color-text)]">
+                        {m.name} <span className="font-mono-num text-[var(--color-accent)]">({m.emr_identifier || m.patient_id})</span> · {m.age}y · {m.village}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
+                        {Math.round(m.score * 100)}% {m.confidence_level} — {m.reasons.join(' · ')}
+                      </p>
+                    </div>
+                    {onFoundExisting && (
+                      <button
+                        type="button"
+                        onClick={() => onFoundExisting(m)}
+                        className="h-7 rounded-[6px] border border-[var(--color-accent-border)] bg-[var(--color-panel)] px-2.5 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent-soft)]"
+                      >
+                        {hi ? 'यह रिकॉर्ड खोलें' : 'Open Record'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {existingPatient && (
+            <div className="overflow-hidden rounded-[10px] border border-[var(--color-warn-border)] bg-[var(--color-warn-bg)]">
+              <div className="flex items-center gap-2.5 border-b border-[var(--color-warn-border)] px-4 py-3">
+                <AlertIcon size={16} className="text-[var(--color-warn)]" />
+                <p className="text-sm font-semibold text-[var(--color-text)]">
+                  {hi ? 'यह व्यक्ति पहले से पंजीकृत है' : 'This person is already registered'}
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2 p-4 text-sm sm:grid-cols-4">
+                <div><p className="text-[11px] font-medium uppercase text-[var(--color-muted)]">Patient ID</p><p className="font-mono-num font-semibold text-[var(--color-accent)]">{existingPatient.patient_id}</p></div>
+                <div><p className="text-[11px] font-medium uppercase text-[var(--color-muted)]">{hi ? 'नाम' : 'Name'}</p><p className="font-semibold">{existingPatient.name}</p></div>
+                <div><p className="text-[11px] font-medium uppercase text-[var(--color-muted)]">{hi ? 'उम्र / लिंग' : 'Age / Gender'}</p><p>{existingPatient.age} · {existingPatient.gender}</p></div>
+                <div><p className="text-[11px] font-medium uppercase text-[var(--color-muted)]">{hi ? 'गाँव' : 'Village'}</p><p>{existingPatient.village}</p></div>
+              </div>
+              {onFoundExisting && (
+                <div className="border-t border-[var(--color-warn-border)] p-3">
+                  <button
+                    type="button"
+                    onClick={() => onFoundExisting(existingPatient)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-[7px] bg-[var(--color-accent)] px-4 text-xs font-semibold text-[var(--color-accent-fg)] hover:bg-[var(--color-accent-strong)]"
+                  >
+                    {hi ? 'मौजूदा रिकॉर्ड खोलें' : 'Open Existing Record'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Section 1: Patient Details */}
           <div>
@@ -444,10 +655,34 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
                 </select>
               </div>
               <div>
-                <label htmlFor="np-aadhaar" className={labelClass}>Aadhaar Card Number (last 4)</label>
-                <input id="np-aadhaar" type="text" inputMode="numeric" maxLength={4} value={form.aadhaar_last4} onChange={(e) => updateField('aadhaar_last4', e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="XXXX-XXXX-1234" className={`${inputClass} font-mono-num`} />
+                <label htmlFor="np-aadhaar-full" className={labelClass}>{hi ? 'आधार नंबर (12 अंक)' : 'Aadhaar Number (12-digit)'}</label>
+                <input
+                  id="np-aadhaar-full"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={12}
+                  value={form.aadhaar_number}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 12)
+                    setForm((p) => ({ ...p, aadhaar_number: digits, aadhaar_last4: digits.length === 12 ? digits.slice(-4) : p.aadhaar_last4 }))
+                    setExistingPatient(null)
+                  }}
+                  placeholder="XXXXXXXXXXXX"
+                  className={`${inputClass} font-mono-num`}
+                />
+                {!form.aadhaar_number && (
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={form.aadhaar_last4}
+                    onChange={(e) => updateField('aadhaar_last4', e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    placeholder={hi ? 'या केवल अंतिम 4 अंक' : 'Or just the last 4 digits'}
+                    className={`${inputClass} mt-1.5 font-mono-num`}
+                  />
+                )}
               </div>
-              <div><label htmlFor="np-ayushman" className={labelClass}>Ayushman Id</label><input id="np-ayushman" type="text" value={form.ayushman_id} onChange={(e) => updateField('ayushman_id', e.target.value)} className={`${inputClass} font-mono-num`} /></div>
+              <div><label htmlFor="np-ayushman" className={labelClass}>{hi ? 'आयुष्मान भारत / PM-JAY आईडी' : 'Ayushman Bharat / PM-JAY ID'}</label><input id="np-ayushman" type="text" value={form.ayushman_id} onChange={(e) => updateField('ayushman_id', e.target.value)} className={`${inputClass} font-mono-num`} /></div>
               <div><label htmlFor="np-sec-id" className={labelClass}>Secondary Identifier</label><input id="np-sec-id" type="text" value={form.secondary_identifier} onChange={(e) => updateField('secondary_identifier', e.target.value)} className={`${inputClass} font-mono-num`} /></div>
             </div>
           </div>
@@ -456,6 +691,22 @@ export function NewPatient({ onBack, onSubmit }: NewPatientProps) {
             <div role="alert" className="flex items-start gap-2.5 rounded-[8px] border border-[var(--color-err-border)] bg-[var(--color-err-bg)] px-4 py-3 text-sm text-[var(--color-err)]">
               <AlertIcon size={16} className="mt-0.5 shrink-0" /><span>{error}</span>
             </div>
+          )}
+
+          {form.id_source !== 'manual' && (
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-[8px] border border-[var(--color-accent-border)] bg-[var(--color-accent-soft)] px-4 py-3 text-xs text-[var(--color-text)]">
+              <input
+                type="checkbox"
+                checked={staffConfirmed}
+                onChange={(e) => { setStaffConfirmed(e.target.checked); setError('') }}
+                className="mt-0.5 h-4 w-4 accent-[var(--color-accent)]"
+              />
+              <span>
+                {hi
+                  ? 'मैंने स्कैन/QR से भरे गए सभी विवरणों की समीक्षा कर ली है और रोगी से पुष्टि कर ली है। (OCR सत्यापन नहीं है)'
+                  : 'I have reviewed and confirmed all OCR/QR-extracted details against the patient/document. (OCR is not identity verification.)'}
+              </span>
+            </label>
           )}
 
           <div className="flex justify-end border-t border-[var(--color-border)] pt-5">

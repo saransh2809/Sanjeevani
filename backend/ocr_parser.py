@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import os
 import re
 import shutil
@@ -15,7 +16,7 @@ from typing import Any, Dict, List, Literal, Optional, Tuple
 from backend.transliterate import transliterate_name_to_hindi
 
 try:
-    from PIL import Image, ImageFilter, ImageOps
+    from PIL import Image, ImageFilter, ImageOps, ImageStat
     HAS_PIL = True
 except ImportError:
     HAS_PIL = False
@@ -92,7 +93,8 @@ def _preprocess_image(src_path: Path, dst_path: Path) -> Path:
     if not HAS_PIL:
         return src_path
     with Image.open(src_path) as img:
-        gray = ImageOps.grayscale(img)
+        oriented = ImageOps.exif_transpose(img)
+        gray = ImageOps.grayscale(oriented)
         w, _ = gray.size
         if w < 1200:
             scale = min(2.5, 1400.0 / max(w, 1))
@@ -118,6 +120,176 @@ def run_tesseract_on_bytes(image_bytes: bytes, suffix: str = ".png") -> str:
         if proc.returncode != 0:
             raise RuntimeError("OCR engine could not read this image. Try a clearer photo.")
         return proc.stdout or ""
+
+
+
+
+def assess_image_quality(image_bytes: bytes) -> Dict[str, Any]:
+    """Assess uploaded document photo quality using Pillow (zero extra deps)."""
+    if not HAS_PIL or not image_bytes:
+        return {
+            "score": None,
+            "level": "unknown",
+            "width": None,
+            "height": None,
+            "brightness": None,
+            "contrast": None,
+            "sharpness": None,
+            "issues": [],
+        }
+    issues: List[str] = []
+    with Image.open(io.BytesIO(image_bytes)) as img:
+        oriented = ImageOps.exif_transpose(img)
+        width, height = oriented.size
+        gray = ImageOps.grayscale(oriented)
+        stat = ImageStat.Stat(gray)
+        brightness = round(float(stat.mean[0]), 1)
+        contrast = round(float(stat.stddev[0]), 1)
+        hist = gray.histogram()
+        total_px = max(sum(hist), 1)
+        # 2nd and 98th percentile dynamic range prevents flagging crisp white-background
+        # document scans (small black text on white paper) as overexposed / low-contrast.
+        p02 = next((i for i in range(256) if sum(hist[: i + 1]) >= total_px * 0.002), 0)
+        p98 = next((i for i in range(256) if sum(hist[: i + 1]) >= total_px * 0.998), 255)
+        dynamic_range = p98 - p02
+
+        # Resize for fast, consistent edge-based blur estimate
+        sample = gray.copy()
+        sample.thumbnail((900, 900))
+        edges = sample.filter(ImageFilter.FIND_EDGES)
+        sharpness = round(float(ImageStat.Stat(edges).stddev[0]), 1)
+
+    score = 100
+    if min(width, height) < 400:
+        score -= 35
+        issues.append("Low image resolution — move closer or upload a clearer photo.")
+    elif min(width, height) < 700:
+        score -= 10
+        issues.append("Moderate resolution — a sharper close-up may improve accuracy.")
+
+    if brightness < 65:
+        score -= 25
+        issues.append("Image is too dark — improve lighting and retake.")
+    elif brightness > 235 and dynamic_range < 120:
+        score -= 20
+        issues.append("Image is overexposed / washed out — avoid flash glare.")
+
+    if contrast < 28 and dynamic_range < 100:
+        score -= 20
+        issues.append("Low contrast — ensure card text stands out clearly from background.")
+
+    if sharpness < 14:
+        score -= 30
+        issues.append("Image appears blurry — hold steady and refocus before capturing.")
+    elif sharpness < 22:
+        score -= 12
+        issues.append("Slightly soft focus — check extracted fields carefully.")
+
+    score = max(0, min(100, score))
+    level = "good" if score >= 75 else ("fair" if score >= 50 else "poor")
+    return {
+        "score": score,
+        "level": level,
+        "width": width,
+        "height": height,
+        "brightness": brightness,
+        "contrast": contrast,
+        "sharpness": sharpness,
+        "issues": issues,
+    }
+
+
+def _parse_tesseract_tsv(tsv_text: str) -> Tuple[str, List[Dict[str, Any]], Optional[int]]:
+    """Reconstruct text lines and per-word confidences from Tesseract TSV output."""
+    lines_map: Dict[Tuple[str, str, str, str], List[str]] = {}
+    words: List[Dict[str, Any]] = []
+    confs: List[float] = []
+
+    rows = tsv_text.splitlines()
+    for row in rows[1:]:
+        cols = row.split("\t")
+        if len(cols) < 12:
+            continue
+        level, page, block, par, line_num = cols[0], cols[1], cols[2], cols[3], cols[4]
+        if level != "5":
+            continue
+        text = cols[11].strip()
+        if not text:
+            continue
+        try:
+            conf = float(cols[10])
+        except ValueError:
+            conf = -1.0
+        key = (page, block, par, line_num)
+        lines_map.setdefault(key, []).append(text)
+        if conf >= 0:
+            confs.append(conf)
+            words.append({"text": text, "norm": re.sub(r"[^a-z0-9]", "", text.lower()), "conf": conf})
+
+    reconstructed = "\n".join(" ".join(toks) for toks in lines_map.values())
+    overall = round(sum(confs) / len(confs)) if confs else None
+    return reconstructed, words, overall
+
+
+def _estimate_field_confidence(
+    fields: Dict[str, Any],
+    words: List[Dict[str, Any]],
+    overall_confidence: Optional[int],
+) -> Dict[str, int]:
+    """Estimate per-field OCR confidence (0-100) from Tesseract word confidences."""
+    out: Dict[str, int] = {}
+    if not words and overall_confidence is None:
+        return out
+    for key, val in fields.items():
+        if key in ("dob_estimated", "masked_aadhaar") or not val:
+            continue
+        if key == "hindi_name":
+            continue
+        sval = str(val).strip()
+        tokens = [re.sub(r"[^a-z0-9]", "", t.lower()) for t in re.split(r"[\s,/\-:]+", sval)]
+        tokens = [t for t in tokens if len(t) >= 2]
+        matched: List[float] = []
+        for tok in tokens:
+            for w in words:
+                if not w["norm"]:
+                    continue
+                if tok == w["norm"] or (len(tok) >= 3 and (tok in w["norm"] or w["norm"] in tok)):
+                    matched.append(w["conf"])
+                    break
+        if matched:
+            out[key] = max(0, min(100, round(sum(matched) / len(matched))))
+        elif overall_confidence is not None:
+            out[key] = overall_confidence
+    return out
+
+
+def run_tesseract_with_confidence(image_bytes: bytes, suffix: str = ".png") -> Dict[str, Any]:
+    """Run local Tesseract OCR returning text, word confidences, and overall score."""
+    cmd = find_tesseract_cmd()
+    if not cmd:
+        raise RuntimeError("Tesseract OCR is not installed or not configured.")
+    available_langs = get_ocr_status().get("languages", [])
+    lang = "eng+hin" if ("eng" in available_langs and "hin" in available_langs) else "eng"
+    with tempfile.TemporaryDirectory(prefix="kc_ocr_") as tmpdir:
+        raw_path = Path(tmpdir) / f"input{suffix if suffix.startswith('.') else '.png'}"
+        prep_path = Path(tmpdir) / "preprocessed.png"
+        raw_path.write_bytes(image_bytes)
+        target_path = _preprocess_image(raw_path, prep_path)
+        proc = subprocess.run(
+            [cmd, str(target_path), "stdout", "-l", lang, "--psm", "6", "tsv"],
+            capture_output=True,
+            text=True,
+            timeout=25,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError("OCR engine could not read this image. Try a clearer photo.")
+        text, words, overall = _parse_tesseract_tsv(proc.stdout or "")
+        return {
+            "raw_text": text,
+            "words": words,
+            "overall_confidence": overall,
+            "languages_used": lang,
+        }
 
 
 def _compute_age_parts(dob_iso: str) -> Tuple[Optional[int], Optional[int], Optional[int]]:
@@ -294,7 +466,12 @@ def _extract_name(text: str) -> Optional[str]:
     return None
 
 
-def parse_identity_text(raw_text: str, doc_type: DocType = "auto") -> Dict[str, Any]:
+def parse_identity_text(
+    raw_text: str,
+    doc_type: DocType = "auto",
+    word_confidences: Optional[List[Dict[str, Any]]] = None,
+    overall_confidence: Optional[int] = None,
+) -> Dict[str, Any]:
     cleaned = (raw_text or "").strip()
     abha_id = _extract_abha_id(cleaned)
     abha_address = _extract_abha_address(cleaned)
@@ -325,10 +502,7 @@ def parse_identity_text(raw_text: str, doc_type: DocType = "auto") -> Dict[str, 
     elif dob_estimated:
         warnings.append("Only Year of Birth detected (no month/day) — enter exact DOB if available.")
 
-    return {
-        "document_type": detected_type,
-        "id_source": f"ocr_{detected_type}" if detected_type in ("aadhaar", "abha") else "manual",
-        "extracted_fields": {
+    extracted_fields = {
             "name": name or "",
             "hindi_name": transliterate_name_to_hindi(name or ""),
             "dob": dob or "",
@@ -349,6 +523,20 @@ def parse_identity_text(raw_text: str, doc_type: DocType = "auto") -> Dict[str, 
             "masked_aadhaar": f"XXXX-XXXX-{aadhaar_last4}" if aadhaar_last4 else "",
             "abha_id": abha_id or "",
             "abha_address": abha_address or "",
-        },
+        }
+    field_confidence = _estimate_field_confidence(
+        extracted_fields,
+        word_confidences or [],
+        overall_confidence,
+    )
+    if overall_confidence is not None and overall_confidence < 70:
+        warnings.append(f"Overall OCR confidence is low ({overall_confidence}%) — please carefully verify every field.")
+    return {
+        "document_type": detected_type,
+        "id_source": f"ocr_{detected_type}" if detected_type in ("aadhaar", "abha") else "manual",
+        "extracted_fields": extracted_fields,
+        "confidence": overall_confidence,
+        "field_confidence": field_confidence,
+        "requires_staff_review": True,
         "warnings": warnings,
     }

@@ -162,3 +162,30 @@ export const CloseIcon = ({ size = 16, ...p }: IconProps) => (
     <path d="M18 6 6 18M6 6l12 12" />
   </svg>
 )
+export const HomeIcon = ({ size = 15, ...p }: IconProps) => (
+  <svg {...base(size)} {...p}>
+    <path d="M3 10.5 12 3l9 7.5" />
+    <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
+    <path d="M9.5 21v-6h5v6" />
+  </svg>
+)
+
+export const MapPinIcon = ({ size = 15, ...p }: IconProps) => (
+  <svg {...base(size)} {...p}>
+    <path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0Z" />
+    <circle cx="12" cy="10" r="2.8" />
+  </svg>
+)
+
+export const BuildingIcon = ({ size = 15, ...p }: IconProps) => (
+  <svg {...base(size)} {...p}>
+    <rect x="4" y="3" width="16" height="18" rx="1.5" />
+    <path d="M9 21v-4h6v4M8 7h2M14 7h2M8 11h2M14 11h2" />
+  </svg>
+)
+
+export const ChevronDownIcon = ({ size = 14, ...p }: IconProps) => (
+  <svg {...base(size)} {...p}>
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+)

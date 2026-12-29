@@ -29,10 +29,11 @@ interface QueueSummary {
   processing: number
   synced: number
   failed: number
+  requires_review?: number
 }
 
-type Filter = 'all' | 'pending' | 'processing' | 'synced' | 'failed'
-type QueueAction = 'process' | 'retry' | 'fail' | 'sync'
+type Filter = 'all' | 'pending' | 'processing' | 'synced' | 'failed' | 'requires_review'
+type QueueAction = 'process' | 'retry' | 'fail' | 'sync' | 'resolve-review'
 
 function statusBadgeClass(status: string): string {
   switch (status.toLowerCase()) {
@@ -40,6 +41,7 @@ function statusBadgeClass(status: string): string {
     case 'processing': return 'border-[var(--color-info-border)] bg-[var(--color-info-bg)] text-[var(--color-info)]'
     case 'pending': return 'border-[var(--color-warn-border)] bg-[var(--color-warn-bg)] text-[var(--color-warn)]'
     case 'failed': return 'border-[var(--color-err-border)] bg-[var(--color-err-bg)] text-[var(--color-err)]'
+    case 'requires_review': return 'border-[var(--color-warn-border)] bg-[var(--color-warn-bg)] text-[var(--color-warn)]'
     default: return 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)]'
   }
 }
@@ -115,12 +117,37 @@ export function EMRQueue() {
     }
   }
 
+
+  const deleteRecord = async (record: QueueRecord) => {
+    if (busyId) return
+    const ok = window.confirm(
+      `Delete queue record ${record.queue_id.slice(0, 10)} (${record.entity_type} · ${record.entity_id.slice(0, 10)})?\n\nThis removes only the EMR queue entry, not the underlying patient/visit record.`,
+    )
+    if (!ok) return
+    setBusyId(record.queue_id)
+    setError('')
+    setNotice('')
+    try {
+      const res = await fetch(`/api/emr/queue/${encodeURIComponent(record.queue_id)}`, { method: 'DELETE' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : 'Unable to delete queue record.')
+      if (selected?.queue_id === record.queue_id) setSelected(null)
+      setNotice(`Deleted queue record ${record.queue_id.slice(0, 8)}.`)
+      await loadQueue()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete queue record.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const counts: Record<Filter, number> = {
     all: summary?.total_records ?? records.length,
     pending: summary?.pending ?? 0,
     processing: summary?.processing ?? 0,
     synced: summary?.synced ?? 0,
     failed: summary?.failed ?? 0,
+    requires_review: summary?.requires_review ?? 0,
   }
 
   return (
@@ -145,7 +172,7 @@ export function EMRQueue() {
         <div className="overflow-hidden rounded-[12px] border border-[var(--color-border)] bg-[var(--color-panel)]">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] px-4 py-3">
             <div className="flex flex-wrap gap-1.5">
-              {(['all', 'pending', 'processing', 'synced', 'failed'] as Filter[]).map((f) => (
+              {(['all', 'pending', 'processing', 'synced', 'failed', 'requires_review'] as Filter[]).map((f) => (
                 <button
                   key={f}
                   type="button"
@@ -157,7 +184,7 @@ export function EMRQueue() {
                       : 'border-[var(--color-border)] bg-[var(--color-panel)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface)]'
                   }`}
                 >
-                  {f} ({counts[f]})
+                  {f.replace('_', ' ')} ({counts[f]})
                 </button>
               ))}
             </div>
@@ -205,7 +232,7 @@ export function EMRQueue() {
                         <td className="font-mono-num px-3 py-3 text-xs">{rec.retry_count ?? 0}</td>
                         <td className="px-3 py-3">
                           <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${statusBadgeClass(rec.status)}`}>
-                            {rec.status}
+                            {rec.status.replace('_', ' ')}
                           </span>
                         </td>
                         <td className="space-x-1.5 whitespace-nowrap px-4 py-3 text-right">
@@ -228,6 +255,16 @@ export function EMRQueue() {
                           {rec.status === 'failed' && (
                             <button type="button" disabled={isBusy} onClick={() => void runAction(rec, 'retry')} className="h-7 rounded-[6px] border border-[var(--color-ok-border)] bg-[var(--color-ok-bg)] px-2.5 text-xs font-semibold text-[var(--color-ok)] disabled:opacity-50">
                               Retry
+                            </button>
+                          )}
+                          {rec.status === 'requires_review' && (
+                            <button type="button" disabled={isBusy} onClick={() => void runAction(rec, 'resolve-review')} className="h-7 rounded-[6px] border border-[var(--color-ok-border)] bg-[var(--color-ok-bg)] px-2.5 text-xs font-semibold text-[var(--color-ok)] disabled:opacity-50">
+                              Resolve
+                            </button>
+                          )}
+                          {rec.status !== 'synced' && (
+                            <button type="button" disabled={isBusy} onClick={() => void deleteRecord(rec)} className="h-7 rounded-[6px] border border-[var(--color-err-border)] bg-[var(--color-err-bg)] px-2.5 text-xs font-semibold text-[var(--color-err)] hover:opacity-90 disabled:opacity-50">
+                              Delete
                             </button>
                           )}
                         </td>

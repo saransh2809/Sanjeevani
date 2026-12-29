@@ -1,80 +1,127 @@
-﻿:root {
+/* =====================================================================
+   Jan Swasthya Sahyog (JSS) — Global Design System
+   Warm Maroon, Burgundy, Warm White & Soft Beige Palette
+   ===================================================================== */
+
+:root {
   color-scheme: light;
 
-  --color-bg: #f6f8fa;
+  /* Requested semantic aliases */
+  --primary: #702626;
+  --primary-hover: #552020;
+  --secondary: #8b3939;
+  --background: #faf8f5;
+  --surface: #ffffff;
+  --surface-secondary: #f5f0ea;
+  --soft-beige: #f3e8df;
+  --text-primary: #292525;
+  --text-secondary: #77716d;
+  --text-muted: #a09a94;
+  --border: #e8ddd5;
+  --divider: #f0eae4;
+  --success: #38845b;
+  --warning: #c18a39;
+  --danger: #b94b4b;
+  --info: #527b9a;
+
+  /* Unified app color tokens used across all components */
+  --color-bg: #faf8f5;
   --color-panel: #ffffff;
-  --color-surface: #f0f3f6;
-  --color-border: #e2e7ec;
-  --color-border-strong: #cbd3dc;
+  --color-surface: #f5f0ea;
+  --color-divider: #f0eae4;
+  --color-border: #e8ddd5;
+  --color-border-strong: #d8cabf;
 
-  --color-text: #0f172a;
-  --color-text-secondary: #475569;
-  --color-muted: #64748b;
+  --color-text: #292525;
+  --color-text-secondary: #77716d;
+  --color-muted: #a09a94;
 
-  --color-accent: #0f5c63;
-  --color-accent-strong: #0b474d;
+  --color-accent: #702626;
+  --color-accent-strong: #552020;
+  --color-secondary: #8b3939;
   --color-accent-fg: #ffffff;
-  --color-accent-soft: #ebf4f5;
-  --color-accent-border: #b9d8db;
+  --color-accent-soft: #f3e8df;
+  --color-accent-border: #dfc9b8;
 
-  --color-ok: #0d7a5f;
-  --color-ok-bg: #e8f5f1;
-  --color-ok-border: #b5e0d3;
+  --color-ok: #38845b;
+  --color-ok-bg: #ecf5ef;
+  --color-ok-border: #c2dfd0;
 
-  --color-warn: #9a5b08;
-  --color-warn-bg: #fef6e7;
-  --color-warn-border: #f5d79e;
+  --color-warn: #9a6922;
+  --color-warn-bg: #fbf4e6;
+  --color-warn-border: #ebd2a4;
 
-  --color-err: #b42318;
-  --color-err-bg: #fef2f2;
-  --color-err-border: #f5c2c0;
+  --color-err: #b94b4b;
+  --color-err-bg: #f9eeee;
+  --color-err-border: #e6c5c5;
 
-  --color-info: #1d4ed8;
-  --color-info-bg: #eff6ff;
-  --color-info-border: #bfdbfe;
+  --color-info: #527b9a;
+  --color-info-bg: #eef4f8;
+  --color-info-border: #c5d8e6;
 
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --shadow-soft: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-soft: 0 1px 3px rgba(41, 37, 37, 0.05), 0 1px 2px rgba(112, 38, 38, 0.03);
+  --shadow-card: 0 6px 20px rgba(85, 32, 32, 0.05);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --color-bg: #0b1116;
-  --color-panel: #121a22;
-  --color-surface: #18222c;
-  --color-border: #22303d;
-  --color-border-strong: #2f4152;
+  --primary: #c97070;
+  --primary-hover: #d88383;
+  --secondary: #b55b5b;
+  --background: #171313;
+  --surface: #241d1d;
+  --surface-secondary: #1e1818;
+  --soft-beige: #311d1d;
+  --text-primary: #f5efeb;
+  --text-secondary: #cabfb8;
+  --text-muted: #9b8e87;
+  --border: #3a2e2e;
+  --divider: #2e2424;
+  --success: #54b582;
+  --warning: #e0aa53;
+  --danger: #e07373;
+  --info: #7ba5c7;
 
-  --color-text: #edf2f7;
-  --color-text-secondary: #b4c2cf;
-  --color-muted: #7e92a4;
+  --color-bg: #171313;
+  --color-panel: #241d1d;
+  --color-surface: #1e1818;
+  --color-divider: #2e2424;
+  --color-border: #3a2e2e;
+  --color-border-strong: #4e3d3d;
 
-  --color-accent: #4cb3ba;
-  --color-accent-strong: #67c5cb;
-  --color-accent-fg: #081214;
-  --color-accent-soft: #13282c;
-  --color-accent-border: #23494e;
+  --color-text: #f5efeb;
+  --color-text-secondary: #cabfb8;
+  --color-muted: #9b8e87;
 
-  --color-ok: #34d399;
-  --color-ok-bg: #0d2620;
-  --color-ok-border: #1c4d40;
+  --color-accent: #c97070;
+  --color-accent-strong: #d88383;
+  --color-secondary: #b55b5b;
+  --color-accent-fg: #1a0f0f;
+  --color-accent-soft: #361f1f;
+  --color-accent-border: #5c3131;
 
-  --color-warn: #fbbf24;
-  --color-warn-bg: #291e08;
-  --color-warn-border: #594112;
+  --color-ok: #54b582;
+  --color-ok-bg: #14261d;
+  --color-ok-border: #254a38;
 
-  --color-err: #f87171;
-  --color-err-bg: #2a1212;
-  --color-err-border: #5c2424;
+  --color-warn: #e0aa53;
+  --color-warn-bg: #2b2110;
+  --color-warn-border: #59431d;
 
-  --color-info: #60a5fa;
-  --color-info-bg: #101e33;
-  --color-info-border: #1e3a5f;
+  --color-err: #e07373;
+  --color-err-bg: #2e1717;
+  --color-err-border: #5f2d2d;
 
-  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --color-info: #7ba5c7;
+  --color-info-bg: #15212b;
+  --color-info-border: #294154;
+
+  --shadow-soft: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.42);
 }
 
 html,
@@ -87,4 +134,18 @@ body {
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+/* Smooth curved right-side hero frame inspired by JSS institutional reference */
+.jss-hero-photo-frame {
+  border-top-left-radius: 140px;
+  border-bottom-left-radius: 140px;
+  border-top-right-radius: 18px;
+  border-bottom-right-radius: 18px;
+}
+
+@media (max-width: 1023px) {
+  .jss-hero-photo-frame {
+    border-radius: 16px;
+  }
 }
