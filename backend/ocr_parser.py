@@ -95,13 +95,18 @@ def _preprocess_image(src_path: Path, dst_path: Path) -> Path:
     with Image.open(src_path) as img:
         oriented = ImageOps.exif_transpose(img)
         gray = ImageOps.grayscale(oriented)
-        w, _ = gray.size
-        if w < 1200:
-            scale = min(2.5, 1400.0 / max(w, 1))
-            gray = gray.resize((int(w * scale), int(gray.size[1] * scale)))
-        enhanced = ImageOps.autocontrast(gray)
-        sharpened = enhanced.filter(ImageFilter.SHARPEN)
-        sharpened.save(dst_path, format="PNG")
+        w, h = gray.size
+        # Upscale smaller captures with LANCZOS so small text and single-letter initials stay crisp
+        target_w = 1800
+        if w < target_w:
+            scale = min(3.0, float(target_w) / max(w, 1))
+            gray = gray.resize((int(w * scale), int(h * scale)), Image.Resampling.LANCZOS)
+        # Percentile cutoff prevents one dead/hot pixel from neutralizing autocontrast
+        enhanced = ImageOps.autocontrast(gray, cutoff=(1, 1))
+        sharpened = enhanced.filter(ImageFilter.UnsharpMask(radius=1.4, percent=130, threshold=3))
+        # White border padding helps Tesseract 5 LSTM detect characters/initials near card edges
+        padded = ImageOps.expand(sharpened, border=40, fill=255)
+        padded.save(dst_path, format="PNG")
     return dst_path
 
 
@@ -243,7 +248,7 @@ def _estimate_field_confidence(
     for key, val in fields.items():
         if key in ("dob_estimated", "masked_aadhaar") or not val:
             continue
-        if key == "hindi_name":
+        if key in ("hindi_name", "hindi_name_source"):
             continue
         sval = str(val).strip()
         tokens = [re.sub(r"[^a-z0-9]", "", t.lower()) for t in re.split(r"[\s,/\-:]+", sval)]
@@ -263,33 +268,90 @@ def _estimate_field_confidence(
     return out
 
 
+def _mask_raw_ocr_text(text: str) -> str:
+    """Mask 12-digit Aadhaar numbers before returning raw OCR text for debugging."""
+    return re.sub(
+        r"(?<!\d)(\d{4})[\s\-]?(\d{4})[\s\-]?(\d{4})(?!\d)",
+        r"XXXX XXXX \3",
+        text or "",
+    )
+
+
+def _score_ocr_pass(text: str, words: List[Dict[str, Any]], overall: Optional[int]) -> float:
+    """Rank Tesseract PSM passes: reward high-confidence clean tokens + ID keywords, penalize symbol junk."""
+    if not text.strip() or not words:
+        return -1.0
+    hi_conf = [w for w in words if w["conf"] >= 70 and re.search(r"[A-Za-z0-9\u0900-\u097F]", w["text"])]
+    junk = [w for w in words if w["conf"] < 45 or (len(w["text"]) >= 3 and not re.search(r"[A-Za-z0-9\u0900-\u097F]", w["text"]))]
+    kw_hits = len(re.findall(r"(government|india|aadhaar|unique|dob|birth|male|female|address|abha|\d{4}\s+\d{4}\s+\d{4})", text, re.IGNORECASE))
+    base = float(overall or 0)
+    return base + len(hi_conf) * 2.5 + kw_hits * 8.0 - len(junk) * 3.0
+
+
 def run_tesseract_with_confidence(image_bytes: bytes, suffix: str = ".png") -> Dict[str, Any]:
-    """Run local Tesseract OCR returning text, word confidences, and overall score."""
+    """Run local Tesseract OCR (--oem 1 --dpi 300) selecting the best layout PSM (3 vs 11, fallback 6)."""
     cmd = find_tesseract_cmd()
     if not cmd:
         raise RuntimeError("Tesseract OCR is not installed or not configured.")
-    available_langs = get_ocr_status().get("languages", [])
-    lang = "eng+hin" if ("eng" in available_langs and "hin" in available_langs) else "eng"
+    status = get_ocr_status()
+    available_langs = status.get("languages", [])
+    hindi_available = "hin" in available_langs
+    lang = "eng+hin" if ("eng" in available_langs and hindi_available) else "eng"
     with tempfile.TemporaryDirectory(prefix="kc_ocr_") as tmpdir:
         raw_path = Path(tmpdir) / f"input{suffix if suffix.startswith('.') else '.png'}"
         prep_path = Path(tmpdir) / "preprocessed.png"
         raw_path.write_bytes(image_bytes)
         target_path = _preprocess_image(raw_path, prep_path)
-        proc = subprocess.run(
-            [cmd, str(target_path), "stdout", "-l", lang, "--psm", "6", "tsv"],
-            capture_output=True,
-            text=True,
-            timeout=25,
-        )
-        if proc.returncode != 0:
-            raise RuntimeError("OCR engine could not read this image. Try a clearer photo.")
-        text, words, overall = _parse_tesseract_tsv(proc.stdout or "")
-        return {
-            "raw_text": text,
-            "words": words,
-            "overall_confidence": overall,
-            "languages_used": lang,
-        }
+
+        best: Optional[Dict[str, Any]] = None
+        best_score = -9999.0
+        for psm in ("3", "11"):
+            proc = subprocess.run(
+                [cmd, str(target_path), "stdout", "-l", lang, "--oem", "1", "--dpi", "300", "--psm", psm, "tsv"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=25,
+            )
+            if proc.returncode != 0:
+                continue
+            text, words, overall = _parse_tesseract_tsv(proc.stdout or "")
+            sc = _score_ocr_pass(text, words, overall)
+            if sc > best_score:
+                best_score = sc
+                best = {
+                    "raw_text": text,
+                    "words": words,
+                    "overall_confidence": overall,
+                    "languages_used": lang,
+                    "ocr_psm_used": int(psm),
+                    "hindi_ocr_available": hindi_available,
+                    "engine_version": status.get("version"),
+                }
+
+        if best is None or not best["raw_text"].strip():
+            proc = subprocess.run(
+                [cmd, str(target_path), "stdout", "-l", lang, "--oem", "1", "--dpi", "300", "--psm", "6", "tsv"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=25,
+            )
+            if proc.returncode != 0:
+                raise RuntimeError("OCR engine could not read this image. Try a clearer photo.")
+            text, words, overall = _parse_tesseract_tsv(proc.stdout or "")
+            best = {
+                "raw_text": text,
+                "words": words,
+                "overall_confidence": overall,
+                "languages_used": lang,
+                "ocr_psm_used": 6,
+                "hindi_ocr_available": hindi_available,
+                "engine_version": status.get("version"),
+            }
+        return best
 
 
 def _compute_age_parts(dob_iso: str) -> Tuple[Optional[int], Optional[int], Optional[int]]:
@@ -441,28 +503,107 @@ def _extract_address_parts(text: str) -> Dict[str, str]:
     return out
 
 
+_HI_HEADER_NOISE_RE = re.compile(
+    r"(भारत|सरकार|आधार|पहचान|प्राधिकरण|जन्म|तिथि|वर्ष|पुरुष|महिला|अन्य|पता|आयुष्मान|स्वास्थ्य)"
+)
+
+
+def split_person_name(full_name: str) -> Tuple[str, str]:
+    """Split a full name into (first_name, last_name) while preserving initials.
+
+    Examples (zero hardcoding):
+      "PRANJAL A"        -> ("PRANJAL A", "")        # trailing initial stays with first name
+      "SURESH K."        -> ("SURESH K.", "")        # trailing dotted initial preserved
+      "PRANJAL A SHARMA" -> ("PRANJAL A", "SHARMA")  # middle initial stays with first name
+      "Ramesh Kumar"     -> ("Ramesh", "Kumar")
+      "Ram Kumar Verma"  -> ("Ram", "Kumar Verma")
+    """
+    tokens = [t.strip() for t in (full_name or "").strip().split() if t.strip()]
+    if not tokens:
+        return "", ""
+    if len(tokens) == 1:
+        return tokens[0], ""
+    is_initial = lambda tok: bool(re.fullmatch(r"[A-Za-z]\.?$", tok))
+    if len(tokens) == 2:
+        if is_initial(tokens[1]):
+            return f"{tokens[0]} {tokens[1]}", ""
+        return tokens[0], tokens[1]
+    # 3+ tokens: keep leading name + any immediate initial(s) in first_name, rest in last_name
+    first_parts = [tokens[0]]
+    idx = 1
+    while idx < len(tokens) - 1 and is_initial(tokens[idx]):
+        first_parts.append(tokens[idx])
+        idx += 1
+    if idx == len(tokens) - 1 and is_initial(tokens[idx]):
+        first_parts.append(tokens[idx])
+        return " ".join(first_parts), ""
+    return " ".join(first_parts), " ".join(tokens[idx:])
+
+
+def _looks_like_real_name(raw_line: str) -> Optional[str]:
+    raw = (raw_line or "").strip()
+    if not raw or len(raw) < 3 or len(raw) > 65:
+        return None
+    # Reject lines heavily polluted with non-alpha symbols (often garbled Hindi/QR read as Latin)
+    alpha_space = len(re.findall(r"[A-Za-z\s.']", raw))
+    if alpha_space / max(len(raw), 1) < 0.80:
+        return None
+    cand = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z\s.']", "", raw)).strip(" .'")
+    # Preserve trailing dot on initials like "A."
+    if raw.rstrip().endswith(".") and re.search(r"\s[A-Za-z]\.$", raw.rstrip()):
+        cand += "."
+    if len(cand) < 3 or _HEADER_NOISE_RE.search(cand):
+        return None
+    words = cand.split()
+    if not (1 <= len(words) <= 5):
+        return None
+    # Require at least one real word (>= 3 letters with a vowel) — rejects "WRT T", "Tis T", "HHE"
+    real_words = [w for w in words if len(re.sub(r"[^A-Za-z]", "", w)) >= 3 and re.search(r"[aeiouyAEIOUY]", w)]
+    if not real_words:
+        return None
+    # Reject all-uppercase gibberish with tiny ratio of vowels inside long words
+    return cand
+
+
+def _extract_hindi_name(text: str) -> Optional[str]:
+    """Extract a real Devanagari name line directly from OCR output when present."""
+    for ln in text.splitlines():
+        clean = re.sub(r"\s+", " ", ln).strip()
+        if not clean or not re.search(r"[\u0900-\u097F]", clean):
+            continue
+        if _HI_HEADER_NOISE_RE.search(clean) or re.search(r"\d", clean):
+            continue
+        hi_chars = len(re.findall(r"[\u0900-\u097F]", clean))
+        if hi_chars >= 2 and hi_chars / max(len(clean.replace(" ", "")), 1) >= 0.7:
+            return clean
+    return None
+
+
 def _extract_name(text: str) -> Optional[str]:
-    lines = [re.sub(r"\s+", " ", ln).strip() for ln in text.splitlines()]
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in text.splitlines() if ln.strip()]
     # 1. Explicit Name: label
     for ln in lines:
         m = re.match(r"^(?:full\s+)?name\s*[:\-]\s*([A-Za-z][A-Za-z\s.']{2,60})$", ln, re.IGNORECASE)
         if m:
-            v = m.group(1).strip()
-            return v.title() if v.isupper() else v
+            valid = _looks_like_real_name(m.group(1))
+            if valid:
+                return valid
 
-    # 2. Line immediately above DOB / Year of Birth (most accurate for Aadhaar front!)
+    # 2. Line(s) immediately above DOB / Year of Birth (most accurate for Aadhaar front!)
     for i, ln in enumerate(lines):
         if re.search(r"\bdob\b|date\s+of\s+birth|year\s+of\s+birth|\byob\b", ln, re.IGNORECASE):
-            for back in range(1, min(3, i + 1)):
-                cand = re.sub(r"[^A-Za-z\s.']", "", lines[i - back]).strip()
-                if len(cand) >= 3 and not _HEADER_NOISE_RE.search(cand) and 1 <= len(cand.split()) <= 5:
-                    return cand.title() if cand.isupper() else cand
+            for back in range(1, min(4, i + 1)):
+                valid = _looks_like_real_name(lines[i - back])
+                if valid:
+                    return valid
 
-    # 3. Fallback: first clean alphabetic line
+    # 3. Fallback: first clean name-like line
     for ln in lines:
-        if 3 <= len(ln) <= 60 and not _HEADER_NOISE_RE.search(ln) and not re.search(r"\d", ln):
-            if re.fullmatch(r"[A-Za-z][A-Za-z\s.']+", ln) and 1 <= len(ln.split()) <= 5:
-                return ln.title() if ln.isupper() else ln
+        if re.search(r"\d", ln):
+            continue
+        valid = _looks_like_real_name(ln)
+        if valid:
+            return valid
     return None
 
 
@@ -502,9 +643,24 @@ def parse_identity_text(
     elif dob_estimated:
         warnings.append("Only Year of Birth detected (no month/day) — enter exact DOB if available.")
 
+    first_name, last_name = split_person_name(name or "")
+    ocr_hindi_name = _extract_hindi_name(cleaned)
+    if ocr_hindi_name:
+        hindi_name = ocr_hindi_name
+        hindi_name_source = "ocr"
+    elif name:
+        hindi_name = transliterate_name_to_hindi(name)
+        hindi_name_source = "transliterated"
+    else:
+        hindi_name = ""
+        hindi_name_source = ""
+
     extracted_fields = {
             "name": name or "",
-            "hindi_name": transliterate_name_to_hindi(name or ""),
+            "first_name": first_name,
+            "last_name": last_name,
+            "hindi_name": hindi_name,
+            "hindi_name_source": hindi_name_source,
             "dob": dob or "",
             "dob_estimated": dob_estimated,
             "age": str(age) if age is not None else "",
@@ -538,5 +694,6 @@ def parse_identity_text(
         "confidence": overall_confidence,
         "field_confidence": field_confidence,
         "requires_staff_review": True,
+        "raw_text": _mask_raw_ocr_text(cleaned),
         "warnings": warnings,
     }

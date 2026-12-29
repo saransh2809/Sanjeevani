@@ -34,6 +34,8 @@ export interface DetectionResult {
   height: number
   areaRatio: number
   score: number
+  documentConfidence: number | null // 0-100 geometric detection confidence (separate from OCR confidence!)
+  strategy: 'edges' | 'card_region' | 'none'
   partialOutOfFrame: boolean
   multipleCandidates: boolean
   quality: FrameQuality
@@ -213,9 +215,9 @@ function computeQuality(gray: Uint8Array, w: number, h: number, quad: Quad | nul
   return {
     brightness: Math.round(brightness * 10) / 10,
     blurScore: Math.round(blurScore * 10) / 10,
-    tooDark: brightness < 55,
-    tooBright: brightness > 245,
-    blurry: blurScore < 42,
+    tooDark: brightness < 48,
+    tooBright: brightness > 248,
+    blurry: blurScore < 15,
   }
 }
 
@@ -409,6 +411,108 @@ export function detectDocumentInImageData(img: ImageData): DetectionResult {
     }
   }
 
+  let strategy: 'edges' | 'card_region' | 'none' = candidates.length > 0 ? 'edges' : 'none'
+
+  // Strategy B: Bright low-saturation card-region fallback for busy indoor laptop webcam backgrounds.
+  // Physical Aadhaar cards are predominantly light/white with low saturation.
+  if (candidates.length === 0) {
+    const lumHist = new Uint32Array(256)
+    for (let i = 0; i < totalPx; i++) lumHist[gray[i]]++
+    let p75 = 160
+    let accL = 0
+    for (let b = 0; b < 256; b++) {
+      accL += lumHist[b]
+      if (accL >= totalPx * 0.65) { p75 = b; break }
+    }
+    const cardThresh = Math.max(125, Math.min(205, p75))
+    const mask = new Uint8Array(totalPx)
+    for (let i = 0; i < totalPx; i++) {
+      const p = i * 4
+      const r = data[p], g = data[p + 1], b = data[p + 2]
+      const mx = Math.max(r, g, b)
+      const mn = Math.min(r, g, b)
+      const sat = mx > 0 ? (mx - mn) / mx : 0
+      if (gray[i] >= cardThresh && sat <= 0.34) mask[i] = 1
+    }
+
+    // Light 3x3 erosion to break thin bridges to hands/background bright streaks
+    const eroded = new Uint8Array(totalPx)
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w
+      for (let x = 1; x < w - 1; x++) {
+        const i = row + x
+        if (mask[i] && mask[i - 1] && mask[i + 1] && mask[i - w] && mask[i + w]) {
+          eroded[i] = 1
+        }
+      }
+    }
+
+    const vis2 = new Uint8Array(totalPx)
+    for (let y = 2; y < h - 2; y++) {
+      for (let x = 2; x < w - 2; x++) {
+        const sIdx = y * w + x
+        if (!eroded[sIdx] || vis2[sIdx]) continue
+        let top = 0
+        stack[top++] = sIdx
+        vis2[sIdx] = 1
+        let minX = x, maxX = x, minY = y, maxY = y
+        let pxCount = 0
+        const boundaryPts: Point2D[] = []
+        while (top > 0) {
+          const idx = stack[--top]
+          const cy = (idx / w) | 0
+          const cx = idx - cy * w
+          pxCount++
+          if (cx < minX) minX = cx
+          if (cx > maxX) maxX = cx
+          if (cy < minY) minY = cy
+          if (cy > maxY) maxY = cy
+          const isBorder =
+            cx <= 2 || cx >= w - 3 || cy <= 2 || cy >= h - 3 ||
+            !eroded[idx - 1] || !eroded[idx + 1] || !eroded[idx - w] || !eroded[idx + w]
+          if (isBorder && (boundaryPts.length < 180 || (pxCount & 1) === 0)) {
+            boundaryPts.push({ x: cx, y: cy })
+          }
+          if (cx > 1 && eroded[idx - 1] && !vis2[idx - 1]) { vis2[idx - 1] = 1; stack[top++] = idx - 1 }
+          if (cx < w - 2 && eroded[idx + 1] && !vis2[idx + 1]) { vis2[idx + 1] = 1; stack[top++] = idx + 1 }
+          if (cy > 1 && eroded[idx - w] && !vis2[idx - w]) { vis2[idx - w] = 1; stack[top++] = idx - w }
+          if (cy < h - 2 && eroded[idx + w] && !vis2[idx + w]) { vis2[idx + w] = 1; stack[top++] = idx + w }
+        }
+        const areaR = pxCount / totalPx
+        if (areaR < 0.08 || areaR > 0.85 || boundaryPts.length < 20) continue
+        const hull = convexHull(boundaryPts)
+        const quad = simplifyHullToQuad(hull)
+        if (!quad || !isConvex(quad)) continue
+        const qArea = quadArea(quad)
+        const qRatio = qArea / totalPx
+        // Reject blob shapes that don't fill their fitted quadrilateral (solidity check)
+        const fillRatio = pxCount / Math.max(qArea, 1)
+        if (fillRatio < 0.72 || qRatio < 0.09 || qRatio > 0.85) continue
+        const angles = [0, 1, 2, 3].map((i) => interiorAngleDeg(quad[(i + 3) % 4], quad[i], quad[(i + 1) % 4]))
+        if (angles.some((a) => a < 50 || a > 130)) continue
+        const topW = dist(quad[0], quad[1])
+        const botW = dist(quad[3], quad[2])
+        const leftH = dist(quad[0], quad[3])
+        const rightH = dist(quad[1], quad[2])
+        const avgW = (topW + botW) * 0.5
+        const avgH = (leftH + rightH) * 0.5
+        const ar = Math.max(avgW, avgH) / Math.max(Math.min(avgW, avgH), 1)
+        if (ar < 1.05 || ar > 2.35) continue
+        if (Math.min(topW, botW) / Math.max(topW, botW, 1) < 0.62) continue
+        if (Math.min(leftH, rightH) / Math.max(leftH, rightH, 1) < 0.62) continue
+        const partial = quad.some((p) => p.x <= marginX || p.x >= w - marginX || p.y <= marginY || p.y >= h - marginY)
+        const cx = (quad[0].x + quad[1].x + quad[2].x + quad[3].x) * 0.25
+        const cy = (quad[0].y + quad[1].y + quad[2].y + quad[3].y) * 0.25
+        const centerDist = Math.hypot(cx - w * 0.5, cy - h * 0.5) / Math.hypot(w * 0.5, h * 0.5)
+        const angleErr = angles.reduce((s, a) => s + Math.abs(90 - a), 0) / 160
+        const arBonus = Math.abs(ar - 1.586) < 0.35 ? 0.12 : 0
+        const score = qRatio * 0.5 + fillRatio * 0.22 + (1 - centerDist) * 0.18 + (1 - Math.min(1, angleErr)) * 0.15 + arBonus - (partial ? 0.18 : 0)
+        candidates.push({ quad, areaRatio: qRatio, score, partial })
+      }
+    }
+    if (candidates.length > 0) strategy = 'card_region'
+  }
+
   candidates.sort((a, b) => b.score - a.score)
   const best = candidates[0] ?? null
   const multipleCandidates =
@@ -424,16 +528,21 @@ export function detectDocumentInImageData(img: ImageData): DetectionResult {
       height: h,
       areaRatio: 0,
       score: 0,
+      documentConfidence: null,
+      strategy: 'none',
       partialOutOfFrame: false,
       multipleCandidates: false,
       quality,
-      reason: 'Position the document inside the scanning area.',
+      reason: 'Hold the Aadhaar card flat inside the camera view.',
     }
   }
 
+  // Honest geometric detection confidence (distinct from OCR engine confidence!)
+  const docConf = Math.max(0, Math.min(100, Math.round(Math.min(1, best.score / 0.85) * 100)))
+
   let reason = 'Document detected. Hold steady.'
   if (best.partial) reason = 'Move the document slightly back so all four corners fit inside the frame.'
-  else if (multipleCandidates) reason = 'Multiple objects detected — place only the document inside the frame.'
+  else if (multipleCandidates) reason = 'Multiple objects detected — hold only the Aadhaar card in view.'
   else if (quality.tooDark) reason = 'Lighting is too dark — move to brighter light.'
   else if (quality.tooBright) reason = 'Too much glare — tilt the document slightly.'
   else if (quality.blurry) reason = 'Image is blurry — hold steady to focus.'
@@ -445,6 +554,8 @@ export function detectDocumentInImageData(img: ImageData): DetectionResult {
     height: h,
     areaRatio: Math.round(best.areaRatio * 1000) / 1000,
     score: Math.round(best.score * 1000) / 1000,
+    documentConfidence: docConf,
+    strategy,
     partialOutOfFrame: best.partial,
     multipleCandidates,
     quality,

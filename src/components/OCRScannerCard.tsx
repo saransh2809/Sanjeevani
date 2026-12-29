@@ -1,10 +1,10 @@
 ﻿import { useEffect, useRef, useState } from 'react'
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
 import { AlertIcon, CheckIcon, CloseIcon, QrIcon, ShieldIcon } from './Icons'
-import { LiveDocumentScanner } from './LiveDocumentScanner'
+import { LiveDocumentScanner, type CaptureOutcome } from './LiveDocumentScanner'
 
 export interface OcrExtractedFields {
-  name: string; hindi_name?: string; dob: string; dob_estimated?: boolean; age: string; age_months?: string; age_days?: string; gender: string; mobile: string; village: string
+  name: string; first_name?: string; last_name?: string; hindi_name?: string; hindi_name_source?: string; dob: string; dob_estimated?: boolean; age: string; age_months?: string; age_days?: string; gender: string; mobile: string; village: string
   house_street?: string; gram_panchayat?: string; tehsil?: string; district?: string; state?: string; father_husband_name?: string
   aadhaar_last4: string; aadhaar_number?: string; masked_aadhaar: string; abha_id: string; abha_address: string
 }
@@ -25,6 +25,11 @@ export interface OcrScanResult {
   field_confidence?: Record<string, number>
   quality?: OcrQuality
   requires_staff_review?: boolean
+  raw_text?: string
+  languages_used?: string
+  ocr_psm_used?: number
+  hindi_ocr_available?: boolean
+  engine_version?: string
   warnings: string[]
 }
 
@@ -69,6 +74,8 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
   const [filledLabels, setFilledLabels] = useState<Array<{ label: string; conf?: number }>>([])
   const [scanConfidence, setScanConfidence] = useState<number | null>(null)
   const [scanQuality, setScanQuality] = useState<OcrQuality | null>(null)
+  const [lastResult, setLastResult] = useState<OcrScanResult | null>(null)
+  const [showDebug, setShowDebug] = useState(true)
   const [aadhaarInput, setAadhaarInput] = useState('')
 
   useEffect(() => {
@@ -122,6 +129,7 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
     setFilledLabels(labels)
     setScanConfidence(typeof result.confidence === 'number' ? result.confidence : null)
     setScanQuality(result.quality ?? null)
+    setLastResult(result)
     setScannedDoc(result.document_type)
     setWarnings(Array.isArray(result.warnings) ? result.warnings : [])
     onExtracted(result)
@@ -132,7 +140,7 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
     setQrActive(false)
   }
 
-  const scanFileDirect = async (targetFile: File): Promise<boolean> => {
+  const scanFileDirect = async (targetFile: File): Promise<CaptureOutcome> => {
     setScanning(true); setError(''); setWarnings([]); setScannedDoc('')
     try {
       let qrDecodedText: string | null = null
@@ -150,7 +158,7 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
       if (qrDecodedText) {
         const result = await decodeQrViaBackend(qrDecodedText)
         recordResult(result)
-        return true
+        return { ok: true, ocrConfidence: typeof result.confidence === 'number' ? result.confidence : null, documentType: result.document_type }
       }
 
       if (ocrState !== 'ready') {
@@ -162,11 +170,12 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
       const res = await fetch('/api/ocr/scan', { method: 'POST', body: fd })
       const data = await res.json().catch(() => null)
       if (!res.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : 'Unable to scan card.')
-      recordResult(data as OcrScanResult)
-      return true
+      const ocrRes = data as OcrScanResult
+      recordResult(ocrRes)
+      return { ok: true, ocrConfidence: typeof ocrRes.confidence === 'number' ? ocrRes.confidence : null, documentType: ocrRes.document_type }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Scan failed. Try holding steady or upload a photo.')
-      return false
+      return { ok: false }
     } finally {
       setScanning(false)
     }
@@ -291,21 +300,21 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
           isHindi={isHindi}
           onCaptureFile={async (capturedFile, meta) => {
             handleFileChange(capturedFile)
-            const ok = await scanFileDirect(capturedFile)
-            if (ok && meta.warped) {
+            const outcome = await scanFileDirect(capturedFile)
+            if (outcome.ok && meta.warped) {
               setWarnings((prev) =>
                 prev.includes('Auto perspective-corrected from live camera.')
                   ? prev
                   : ['Auto perspective-corrected from live camera.', ...prev],
               )
             }
-            return ok
+            return outcome
           }}
           onClose={() => setQrActive(false)}
         />
       )}
 
-      {previewUrl && (
+      {previewUrl && !qrActive && (
         <div className="mt-3 flex items-center gap-3 rounded-[8px] border border-[var(--color-border)] bg-[var(--color-panel)] p-2">
           <img src={previewUrl} alt="Card preview" className="h-12 w-20 rounded-[5px] border border-[var(--color-border)] object-cover" />
           <p className="truncate text-xs text-[var(--color-text-secondary)]">{file?.name}</p>
@@ -349,6 +358,65 @@ export function OCRScannerCard({ isHindi, onExtracted }: { isHindi: boolean; onE
             </div>
           )}
           {warnings.length > 0 && <ul className="mt-1 list-disc pl-5 text-[11px] text-[var(--color-text-secondary)]">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
+          {lastResult && (lastResult.raw_text !== undefined || lastResult.extracted_fields) && (
+            <div className="mt-3 border-t border-[var(--color-border)] pt-2.5">
+              <button
+                type="button"
+                onClick={() => setShowDebug((v) => !v)}
+                className="text-[11px] font-semibold text-[var(--color-accent)] hover:underline"
+              >
+                {showDebug ? 'Hide' : 'Show'} OCR Debug View (Raw Text &amp; Mapped Fields)
+              </button>
+              {showDebug && (
+                <div className="mt-2 grid grid-cols-1 gap-2.5 lg:grid-cols-2">
+                  {/* Output 2: Raw OCR Text (Aadhaar masked) */}
+                  <div className="rounded-[7px] border border-[var(--color-border)] bg-[var(--color-panel)] p-2.5">
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+                      <span className="font-mono-num text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--color-accent)]">
+                        Raw OCR Text (Masked)
+                      </span>
+                      <span className="font-mono-num text-[10px] text-[var(--color-muted)]">
+                        {[
+                          lastResult.engine_version || 'tesseract',
+                          lastResult.languages_used ? `lang=${lastResult.languages_used}` : '',
+                          lastResult.ocr_psm_used ? `psm=${lastResult.ocr_psm_used}` : '',
+                        ].filter(Boolean).join(' · ')}
+                      </span>
+                    </div>
+                    <pre className="font-mono-num max-h-40 overflow-auto whitespace-pre-wrap rounded-[5px] border border-[var(--color-border)] bg-[var(--color-surface)] p-2 text-[10.5px] leading-relaxed text-[var(--color-text)]">
+                      {lastResult.raw_text || '(No raw OCR text — decoded directly from structured QR payload.)'}
+                    </pre>
+                  </div>
+
+                  {/* Output 3: Final Mapped Registration Fields */}
+                  <div className="rounded-[7px] border border-[var(--color-border)] bg-[var(--color-panel)] p-2.5">
+                    <div className="mb-1.5 font-mono-num text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--color-accent)]">
+                      Final Mapped Registration Fields
+                    </div>
+                    <dl className="grid grid-cols-[115px_1fr] gap-x-2 gap-y-1 text-[10.5px]">
+                      {[
+                        ['First Name', lastResult.extracted_fields.first_name || '—'],
+                        ['Last Name', lastResult.extracted_fields.last_name || '—'],
+                        ['Hindi Name', lastResult.extracted_fields.hindi_name ? `${lastResult.extracted_fields.hindi_name}${lastResult.extracted_fields.hindi_name_source ? ` (${lastResult.extracted_fields.hindi_name_source})` : ''}` : '—'],
+                        ['DOB', lastResult.extracted_fields.dob || '—'],
+                        ['Age', lastResult.extracted_fields.age || '—'],
+                        ['Gender', lastResult.extracted_fields.gender || '—'],
+                        ['Aadhaar Last 4', lastResult.extracted_fields.aadhaar_last4 ? `XXXX-XXXX-${lastResult.extracted_fields.aadhaar_last4}` : '—'],
+                        ['Village', lastResult.extracted_fields.village || '—'],
+                        ['District / State', [lastResult.extracted_fields.district, lastResult.extracted_fields.state].filter(Boolean).join(', ') || '—'],
+                        ['Mobile', lastResult.extracted_fields.mobile || '—'],
+                      ].map(([k, v]) => (
+                        <div key={k} className="contents">
+                          <dt className="font-medium text-[var(--color-muted)]">{k}</dt>
+                          <dd className="font-mono-num break-words text-[var(--color-text)]">{v}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

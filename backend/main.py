@@ -1445,6 +1445,14 @@ async def scan_identity_card(
         overall_confidence=ocr_out["overall_confidence"],
     )
     parsed["quality"] = quality
+    parsed["languages_used"] = ocr_out.get("languages_used")
+    parsed["ocr_psm_used"] = ocr_out.get("ocr_psm_used")
+    parsed["hindi_ocr_available"] = ocr_out.get("hindi_ocr_available")
+    parsed["engine_version"] = ocr_out.get("engine_version")
+    if ocr_out.get("hindi_ocr_available") is False:
+        parsed["warnings"].append(
+            "Hindi OCR model (hin.traineddata) is not installed locally — printed Hindi text may be skipped or misread as Latin symbols."
+        )
     for issue in quality.get("issues", []):
         if issue not in parsed["warnings"]:
             parsed["warnings"].append(issue)

@@ -113,6 +113,29 @@ function isValidAadhaarNumber(digits: string): boolean {
   return checksum === 0
 }
 
+function splitPersonName(fullName: string): { first: string; last: string } {
+  const tokens = (fullName || '').trim().split(/\s+/).filter(Boolean)
+  if (!tokens.length) return { first: '', last: '' }
+  if (tokens.length === 1) return { first: tokens[0], last: '' }
+  const isInitial = (tok: string) => /^[A-Za-z]\.?$/.test(tok)
+  if (tokens.length === 2) {
+    return isInitial(tokens[1])
+      ? { first: `${tokens[0]} ${tokens[1]}`, last: '' }
+      : { first: tokens[0], last: tokens[1] }
+  }
+  const firstParts = [tokens[0]]
+  let idx = 1
+  while (idx < tokens.length - 1 && isInitial(tokens[idx])) {
+    firstParts.push(tokens[idx])
+    idx += 1
+  }
+  if (idx === tokens.length - 1 && isInitial(tokens[idx])) {
+    firstParts.push(tokens[idx])
+    return { first: firstParts.join(' '), last: '' }
+  }
+  return { first: firstParts.join(' '), last: tokens.slice(idx).join(' ') }
+}
+
 function formatAbhaId(raw: string): string {
   const d = raw.replace(/\D/g, '').slice(0, 14)
   return [d.slice(0, 2), d.slice(2, 6), d.slice(6, 10), d.slice(10, 14)].filter(Boolean).join('-')
@@ -210,9 +233,9 @@ export function NewPatient({ onBack, onSubmit, onFoundExisting }: NewPatientProp
 
   const handleOcrExtracted = (result: OcrScanResult) => {
     const f = result.extracted_fields
-    const parts = (f.name || '').trim().split(/\s+/).filter(Boolean)
-    const first = parts[0] || ''
-    const last = parts.slice(1).join(' ')
+    const split = splitPersonName(f.name || '')
+    const first = f.first_name ?? split.first
+    const last = f.last_name ?? split.last
     const ageParts = f.dob ? calcAgePartsFromDob(f.dob) : null
     setForm((prev) => ({
       ...prev,
